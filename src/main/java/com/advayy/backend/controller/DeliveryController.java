@@ -1,0 +1,112 @@
+package com.advayy.backend.controller;
+
+import com.advayy.backend.dto.response.ApiResponse;
+import com.advayy.backend.dto.response.DeliveryResponse;
+import com.advayy.backend.model.DeliveryRequest;
+import com.advayy.backend.model.DeliveryStatus;
+import com.advayy.backend.model.User;
+import com.advayy.backend.service.AuthService;
+import com.advayy.backend.service.DeliveryService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+@RestController
+@RequestMapping("/api/deliveries")
+@PreAuthorize("hasRole('DELIVERY_PARTNER')")
+public class DeliveryController {
+
+    @Autowired
+    private DeliveryService deliveryService;
+
+    @Autowired
+    private AuthService authService;
+
+    @GetMapping("/requests")
+    public ResponseEntity<?> getPendingRequests() {
+        try {
+            List<DeliveryRequest> requests = deliveryService.getPendingRequests();
+            List<DeliveryResponse> responses = requests.stream()
+                    .map(this::mapToDeliveryResponse)
+                    .collect(Collectors.toList());
+            return ResponseEntity.ok(new ApiResponse(true, "Pending delivery requests loaded!", responses));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/accept")
+    public ResponseEntity<?> acceptDelivery(@PathVariable String id) {
+        try {
+            User driver = authService.getCurrentUser();
+            DeliveryRequest request = deliveryService.acceptDelivery(id, driver.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Delivery accepted!", mapToDeliveryResponse(request)));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/reject")
+    public ResponseEntity<?> rejectDelivery(@PathVariable String id) {
+        try {
+            User driver = authService.getCurrentUser();
+            DeliveryRequest request = deliveryService.rejectDelivery(id, driver.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Delivery rejected successfully!", mapToDeliveryResponse(request)));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/active")
+    public ResponseEntity<?> getActiveDelivery() {
+        try {
+            User driver = authService.getCurrentUser();
+            Optional<DeliveryRequest> request = deliveryService.getActiveDelivery(driver.getId());
+            if (request.isPresent()) {
+                return ResponseEntity.ok(new ApiResponse(true, "Active delivery request found!", mapToDeliveryResponse(request.get())));
+            } else {
+                return ResponseEntity.ok(new ApiResponse(true, "No active delivery assigned.", null));
+            }
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PATCH("/{id}/status")
+    public ResponseEntity<?> updateDeliveryStatus(
+            @PathVariable String id,
+            @RequestParam DeliveryStatus status) {
+        try {
+            User driver = authService.getCurrentUser();
+            DeliveryRequest request = deliveryService.updateDeliveryStatus(id, status, driver.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Delivery status updated!", mapToDeliveryResponse(request)));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    private DeliveryResponse mapToDeliveryResponse(DeliveryRequest request) {
+        return DeliveryResponse.builder()
+                .id(request.getId())
+                .orderId(request.getOrderId())
+                .storeId(request.getStoreId())
+                .storeName(request.getStoreName())
+                .pickupLatitude(request.getPickupLocation().getY())
+                .pickupLongitude(request.getPickupLocation().getX())
+                .deliveryLatitude(request.getDeliveryLocation().getY())
+                .deliveryLongitude(request.getDeliveryLocation().getX())
+                .deliveryAddress(request.getDeliveryAddress())
+                .customerName(request.getCustomerName())
+                .estimatedDistance(request.getEstimatedDistance())
+                .estimatedEarning(request.getEstimatedEarning())
+                .status(request.getStatus().name())
+                .assignedAt(request.getAssignedAt())
+                .deliveredAt(request.getDeliveredAt())
+                .build();
+    }
+}

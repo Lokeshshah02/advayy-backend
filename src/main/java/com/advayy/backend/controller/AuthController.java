@@ -1,0 +1,50 @@
+package com.advayy.backend.controller;
+
+import com.advayy.backend.dto.request.LoginRequest;
+import com.advayy.backend.dto.request.SignUpRequest;
+import com.advayy.backend.dto.response.ApiResponse;
+import com.advayy.backend.dto.response.JwtResponse;
+import com.advayy.backend.model.User;
+import com.advayy.backend.service.AuthService;
+import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    @Autowired
+    private AuthService authService;
+
+    @PostMapping("/signup")
+    public ResponseEntity<?> registerUser(@Valid @RequestBody SignUpRequest signUpRequest) {
+        try {
+            JwtResponse jwtResponse = authService.registerUser(signUpRequest);
+            return ResponseEntity.ok(new ApiResponse(true, "User registered successfully!", jwtResponse));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
+        try {
+            JwtResponse jwtResponse = authService.authenticateUser(loginRequest);
+            return ResponseEntity.ok(new ApiResponse(true, "Login successful!", jwtResponse));
+        } catch (Exception ex) {
+            return ResponseEntity.status(401).body(new ApiResponse(false, "Invalid email or password!"));
+        }
+    }
+
+    @GetMapping("/profile")
+    public ResponseEntity<?> getUserProfile() {
+        try {
+            User user = authService.getCurrentUser();
+            return ResponseEntity.ok(new ApiResponse(true, "Profile loaded successfully!", user));
+        } catch (Exception ex) {
+            return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+}
