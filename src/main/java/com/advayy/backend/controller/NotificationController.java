@@ -32,7 +32,7 @@ public class NotificationController {
         }
     }
 
-    @PATCH("/{id}/read")
+    @PatchMapping("/{id}/read")
     public ResponseEntity<?> markAsRead(@PathVariable String id) {
         try {
             Notification notification = notificationService.markAsRead(id);
@@ -42,7 +42,7 @@ public class NotificationController {
         }
     }
 
-    @PATCH("/read-all")
+    @PatchMapping("/read-all")
     public ResponseEntity<?> markAllAsRead() {
         try {
             User currentUser = authService.getCurrentUser();

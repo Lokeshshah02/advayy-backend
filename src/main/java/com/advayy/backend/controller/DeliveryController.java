@@ -77,7 +77,7 @@ public class DeliveryController {
         }
     }
 
-    @PATCH("/{id}/status")
+    @PatchMapping("/{id}/status")
     public ResponseEntity<?> updateDeliveryStatus(
             @PathVariable String id,
             @RequestParam DeliveryStatus status) {

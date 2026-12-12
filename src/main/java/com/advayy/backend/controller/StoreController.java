@@ -74,7 +74,7 @@ public class StoreController {
         }
     }
 
-    @PATCH("/{id}/toggle")
+    @PatchMapping("/{id}/toggle")
     @PreAuthorize("hasRole('STORE_MANAGER')")
     public ResponseEntity<?> toggleStoreStatus(@PathVariable String id) {
         try {

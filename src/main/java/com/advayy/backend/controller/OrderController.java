@@ -74,7 +74,7 @@ public class OrderController {
         }
     }
 
-    @PATCH("/{id}/status")
+    @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('STORE_MANAGER', 'DELIVERY_PARTNER')")
     public ResponseEntity<?> updateOrderStatus(
             @PathVariable String id,

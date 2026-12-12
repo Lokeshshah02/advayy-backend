@@ -95,7 +95,7 @@ public class ProductController {
         }
     }
 
-    @PATCH("/products/{id}/availability")
+    @PatchMapping("/products/{id}/availability")
     @PreAuthorize("hasRole('STORE_MANAGER')")
     public ResponseEntity<?> toggleProductAvailability(@PathVariable String id) {
         try {
