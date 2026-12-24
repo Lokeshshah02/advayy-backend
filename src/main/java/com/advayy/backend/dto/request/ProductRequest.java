@@ -21,6 +21,9 @@ public class ProductRequest {
     @DecimalMin(value = "0.0", message = "Price cannot be negative")
     private Double price;
 
+    @DecimalMin(value = "0.0", inclusive = false, message = "Unit quantity must be greater than zero")
+    private Double unitQuantity;
+
     private Double discountPrice;
     private String image;
 

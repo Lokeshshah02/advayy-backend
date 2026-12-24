@@ -41,6 +41,8 @@ public class Product {
 
     private Integer stock;
 
+    private Double unitQuantity;
+
     private Boolean isAvailable;
 
     private String unit; // e.g. "kg", "piece", "litre"

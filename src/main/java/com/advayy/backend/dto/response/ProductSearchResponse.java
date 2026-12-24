@@ -18,6 +18,7 @@ public class ProductSearchResponse {
     private Double rating;
     private String image;
     private String unit;
+    private Double unitQuantity;
     private Integer stock;
     private Boolean isAvailable;
     

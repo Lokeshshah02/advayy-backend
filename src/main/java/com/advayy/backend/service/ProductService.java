@@ -70,6 +70,7 @@ public class ProductService {
                     .rating(product.getRating())
                     .image(product.getImage())
                     .unit(product.getUnit())
+                    .unitQuantity(product.getUnitQuantity() != null ? product.getUnitQuantity() : 1.0)
                     .stock(product.getStock())
                     .isAvailable(product.getIsAvailable())
                     .storeId(store.getId())
@@ -103,6 +104,7 @@ public class ProductService {
                 .categoryId(request.getCategoryId())
                 .tags(request.getTags() != null ? request.getTags() : new ArrayList<>())
                 .stock(request.getStock() != null ? request.getStock() : 10)
+                .unitQuantity(request.getUnitQuantity() != null ? request.getUnitQuantity() : 1.0)
                 .isAvailable(request.getIsAvailable() != null ? request.getIsAvailable() : true)
                 .unit(request.getUnit() != null ? request.getUnit() : "piece")
                 .build();
@@ -132,6 +134,9 @@ public class ProductService {
         }
         if (request.getStock() != null) {
             product.setStock(request.getStock());
+        }
+        if (request.getUnitQuantity() != null) {
+            product.setUnitQuantity(request.getUnitQuantity());
         }
         if (request.getIsAvailable() != null) {
             product.setIsAvailable(request.getIsAvailable());
