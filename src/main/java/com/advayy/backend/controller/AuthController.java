@@ -4,7 +4,7 @@ import com.advayy.backend.dto.request.LoginRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
 import com.advayy.backend.dto.response.ApiResponse;
 import com.advayy.backend.dto.response.JwtResponse;
-import com.advayy.backend.model.User;
+import com.advayy.backend.dto.response.UserProfileResponse;
 import com.advayy.backend.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,8 +42,8 @@ public class AuthController {
     @GetMapping("/profile")
     public ResponseEntity<?> getUserProfile() {
         try {
-            User user = authService.getCurrentUser();
-            return ResponseEntity.ok(new ApiResponse(true, "Profile loaded successfully!", user));
+            UserProfileResponse profile = authService.getCurrentUserProfile();
+            return ResponseEntity.ok(new ApiResponse(true, "Profile loaded successfully!", profile));
         } catch (Exception ex) {
             return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
         }
