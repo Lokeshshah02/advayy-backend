@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,6 +38,17 @@ class BackendApplicationTests {
 								"""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").value("Password must be at least 8 characters"));
+	}
+
+	@Test
+	void nearbyStoreSearchWorksWithAnExistingDatabase() throws Exception {
+		mockMvc.perform(get("/api/stores/nearby")
+						.param("latitude", "12.9716")
+						.param("longitude", "77.5946")
+						.param("radius", "5"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.success").value(true))
+				.andExpect(jsonPath("$.data").isArray());
 	}
 
 }

@@ -15,6 +15,7 @@ public class ProductSearchResponse {
     private String productDescription;
     private Double price;
     private Double discountPrice;
+    private Double rating;
     private String image;
     private String unit;
     private Integer stock;

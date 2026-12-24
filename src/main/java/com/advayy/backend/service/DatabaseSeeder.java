@@ -5,18 +5,39 @@ import com.advayy.backend.repository.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
+import org.springframework.data.mongodb.core.index.GeospatialIndex;
+import org.springframework.data.mongodb.core.index.GeoSpatialIndexType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Component
 public class DatabaseSeeder implements CommandLineRunner {
+
+    private static final String SEEDED_STORE_NAME = "Advayy Daily Mart";
+    private static final List<String> DEMO_STORE_IMAGES = List.of(
+            "https://images.unsplash.com/photo-1578916171728-46686eac8d58?w=900",
+            "https://images.unsplash.com/photo-1604719312566-8912e9227c6a?w=900",
+            "https://images.unsplash.com/photo-1542838132-92c53300491e?w=900"
+    );
+    private static final Map<String, Double> DEMO_PRODUCT_RATINGS = Map.of(
+            "Organic Bananas", 4.8,
+            "Royal Gala Apples", 4.7,
+            "Fresh Whole Milk", 4.6,
+            "Amul Salted Butter", 4.8,
+            "Premium Orange Juice", 4.5,
+            "Coca Cola Can", 4.3,
+            "Lays Classic Salted", 4.4,
+            "Premium Basmati Rice", 4.7
+    );
 
     @Autowired
     private CategoryRepository categoryRepository;
@@ -33,8 +54,12 @@ public class DatabaseSeeder implements CommandLineRunner {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private MongoTemplate mongoTemplate;
+
     @Override
     public void run(String... args) throws Exception {
+        ensureStoreLocationIndex();
         // Seeding triggers only if categories collection is empty
         if (categoryRepository.count() == 0) {
             log.info("Starting database seeding operations for Advayy...");
@@ -98,9 +123,10 @@ public class DatabaseSeeder implements CommandLineRunner {
             // 3. Seed Store
             Store store = Store.builder()
                     .managerId(manager.getId())
-                    .name("Advayy Daily Mart")
+                    .name(SEEDED_STORE_NAME)
                     .description("Your ultimate companion for fresh fruits, vegetables, beverages, and household staples.")
                     .image("https://images.unsplash.com/photo-1578916171728-46686eac8d58?q=80&w=600&auto=format&fit=crop")
+                    .images(DEMO_STORE_IMAGES)
                     .address(Address.builder()
                             .line1("A-24, Outer Ring Road")
                             .line2("Bellandur Gate")
@@ -127,6 +153,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Organic Bananas")
                     .description("Fresh and sweet organic yellow bananas direct from sustainable local farms.")
                     .price(60.00)
+                    .rating(4.8)
                     .discountPrice(48.00)
                     .image("https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?q=80&w=400&auto=format&fit=crop")
                     .categoryId(fruitsCategory.getId())
@@ -141,6 +168,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Royal Gala Apples")
                     .description("Crisp, sweet, and red Royal Gala apples imported from Himachal orchards.")
                     .price(180.00)
+                    .rating(4.7)
                     .discountPrice(165.00)
                     .image("https://images.unsplash.com/photo-1560806887-1e4cd0b6cbd6?q=80&w=400&auto=format&fit=crop")
                     .categoryId(fruitsCategory.getId())
@@ -156,6 +184,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Fresh Whole Milk")
                     .description("Pasteurized homogenized cow milk loaded with nutrients and creaminess.")
                     .price(75.00)
+                    .rating(4.6)
                     .image("https://images.unsplash.com/photo-1563636619-e9143da7973b?q=80&w=400&auto=format&fit=crop")
                     .categoryId(dairyCategory.getId())
                     .tags(Arrays.asList("dairy", "milk", "fresh", "cow"))
@@ -169,6 +198,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Amul Salted Butter")
                     .description("Utterly butterly delicious pasteurized butter made from clean wholesome cream.")
                     .price(250.00)
+                    .rating(4.8)
                     .discountPrice(242.00)
                     .image("https://images.unsplash.com/photo-1589985270826-4b7bb135bc9d?q=80&w=400&auto=format&fit=crop")
                     .categoryId(dairyCategory.getId())
@@ -184,6 +214,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Premium Orange Juice")
                     .description("100% pure squeezed orange juice with pulp. Zero added sugar or preservatives.")
                     .price(120.00)
+                    .rating(4.5)
                     .discountPrice(99.00)
                     .image("https://images.unsplash.com/photo-1613478223719-2ab802602423?q=80&w=400&auto=format&fit=crop")
                     .categoryId(beveragesCategory.getId())
@@ -198,6 +229,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Coca Cola Can")
                     .description("Original carbonated soft drink served chilled for instant refreshment.")
                     .price(40.00)
+                    .rating(4.3)
                     .image("https://images.unsplash.com/photo-1622483767028-3f66f32aef97?q=80&w=400&auto=format&fit=crop")
                     .categoryId(beveragesCategory.getId())
                     .tags(Arrays.asList("softdrink", "coke", "can", "chilled"))
@@ -212,6 +244,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Lays Classic Salted")
                     .description("Crispy, golden, salted potato chips sliced thin from fresh farm potatoes.")
                     .price(30.00)
+                    .rating(4.4)
                     .image("https://images.unsplash.com/photo-1566478989037-eec170784d20?q=80&w=400&auto=format&fit=crop")
                     .categoryId(snacksCategory.getId())
                     .tags(Arrays.asList("snacks", "chips", "salted", "lays"))
@@ -226,6 +259,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .name("Premium Basmati Rice")
                     .description("Long-grained, aromatic aged basmati rice perfect for biryani and pulao.")
                     .price(140.00)
+                    .rating(4.7)
                     .discountPrice(125.00)
                     .image("https://images.unsplash.com/photo-1586201375761-83865001e31c?q=80&w=400&auto=format&fit=crop")
                     .categoryId(groceryCategory.getId())
@@ -240,7 +274,56 @@ public class DatabaseSeeder implements CommandLineRunner {
             
             log.info("Database seeding successfully completed for Advayy-Backend!");
         } else {
+            updateSeededDemoPresentationData();
             log.info("Database already seeded with categories, skipping database seeder runner.");
+        }
+    }
+
+    private void ensureStoreLocationIndex() {
+        mongoTemplate.indexOps(Store.class).createIndex(
+                new GeospatialIndex("location").typed(GeoSpatialIndexType.GEO_2DSPHERE)
+        );
+    }
+
+    private void updateSeededDemoPresentationData() {
+        storeRepository.findByName(SEEDED_STORE_NAME).ifPresent(store -> {
+            List<String> images = new ArrayList<>();
+            if (store.getImages() != null) {
+                store.getImages().forEach(image -> addDistinctImage(images, image));
+            }
+            if (store.getImage() != null && !store.getImage().isBlank()) {
+                addDistinctImage(images, store.getImage());
+            }
+            for (String image : DEMO_STORE_IMAGES) {
+                if (images.size() >= DEMO_STORE_IMAGES.size()) {
+                    break;
+                }
+                addDistinctImage(images, image);
+            }
+            store.setImages(images);
+            storeRepository.save(store);
+
+            List<Product> products = productRepository.findByStoreId(store.getId());
+            products.forEach(product -> {
+                Double rating = DEMO_PRODUCT_RATINGS.get(product.getName());
+                if (product.getRating() == null && rating != null) {
+                    product.setRating(rating);
+                }
+            });
+            productRepository.saveAll(products);
+        });
+    }
+
+    private void addDistinctImage(List<String> images, String image) {
+        if (image == null || image.isBlank()) {
+            return;
+        }
+        String imagePath = image.split("\\?", 2)[0];
+        boolean alreadyPresent = images.stream()
+                .map(existingImage -> existingImage.split("\\?", 2)[0])
+                .anyMatch(imagePath::equals);
+        if (!alreadyPresent) {
+            images.add(image);
         }
     }
 }
