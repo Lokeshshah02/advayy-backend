@@ -101,4 +101,16 @@ public class StoreController {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }
     }
+
+    @GetMapping("/manager/all")
+    @PreAuthorize("hasRole('STORE_MANAGER')")
+    public ResponseEntity<?> getManagerStores() {
+        try {
+            User currentManager = authService.getCurrentUser();
+            List<Store> stores = storeService.getStoresByManagerId(currentManager.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Manager stores loaded!", stores));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
 }

@@ -36,11 +36,11 @@ public class StoreService {
         return storeRepository.findByManagerId(managerId);
     }
 
-    public Store createStore(StoreRequest request, String managerId) {
-        if (storeRepository.findByManagerId(managerId).isPresent()) {
-            throw new IllegalArgumentException("Manager already manages a store! One store allowed per manager.");
-        }
+    public List<Store> getStoresByManagerId(String managerId) {
+        return storeRepository.findAllByManagerId(managerId);
+    }
 
+    public Store createStore(StoreRequest request, String managerId) {
         GeoJsonPoint geoPoint = new GeoJsonPoint(request.getLongitude(), request.getLatitude());
 
         Address address = Address.builder()
