@@ -31,6 +31,8 @@ public class Store {
 
     private String image;
 
+    private List<String> images;
+
     private Address address;
 
     @GeoSpatialIndexed(type = GeoSpatialIndexType.GEO_2DSPHERE)

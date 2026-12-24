@@ -30,6 +30,8 @@ public class Product {
 
     private Double discountPrice;
 
+    private Double rating;
+
     private String image;
 
     @Indexed

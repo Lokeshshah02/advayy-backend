@@ -2,6 +2,7 @@ package com.advayy.backend.controller;
 
 import com.advayy.backend.dto.request.StoreRequest;
 import com.advayy.backend.dto.response.ApiResponse;
+import com.advayy.backend.dto.response.NearbyStoreResponse;
 import com.advayy.backend.model.Store;
 import com.advayy.backend.model.User;
 import com.advayy.backend.service.AuthService;
@@ -31,7 +32,10 @@ public class StoreController {
             @RequestParam Double longitude,
             @RequestParam(defaultValue = "5.0") Double radius) {
         try {
-            List<Store> stores = storeService.getNearbyStores(latitude, longitude, radius);
+            List<NearbyStoreResponse> stores = storeService.getNearbyStores(latitude, longitude, radius)
+                    .stream()
+                    .map(NearbyStoreResponse::from)
+                    .toList();
             return ResponseEntity.ok(new ApiResponse(true, "Nearby stores loaded successfully!", stores));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));

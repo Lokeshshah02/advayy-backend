@@ -67,6 +67,7 @@ public class ProductService {
                     .productDescription(product.getDescription())
                     .price(product.getPrice())
                     .discountPrice(product.getDiscountPrice())
+                    .rating(product.getRating())
                     .image(product.getImage())
                     .unit(product.getUnit())
                     .stock(product.getStock())
