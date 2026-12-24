@@ -12,6 +12,7 @@ import java.util.Optional;
 @Repository
 public interface StoreRepository extends MongoRepository<Store, String> {
     Optional<Store> findByManagerId(String managerId);
+    List<Store> findAllByManagerId(String managerId);
     List<Store> findByLocationNear(Point point, Distance maxDistance);
     List<Store> findByIsOpenTrue();
 }
