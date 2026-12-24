@@ -17,8 +17,9 @@ public class OrderRequest {
     @NotEmpty(message = "Cart items cannot be empty")
     private List<OrderItemRequest> items;
 
-    @NotNull(message = "Delivery address is required")
     private Address deliveryAddress;
+
+    private boolean selfPickup;
 
     @Data
     public static class OrderItemRequest {

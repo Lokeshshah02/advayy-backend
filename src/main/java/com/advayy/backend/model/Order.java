@@ -40,6 +40,8 @@ public class Order {
 
     private OrderStatus status;
 
+    private boolean selfPickup;
+
     @Indexed
     private String deliveryPartnerId;
 

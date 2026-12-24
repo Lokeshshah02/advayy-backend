@@ -17,11 +17,15 @@ stock/availability data for client-side quantity limits.
 
 - The cart is client-side for this feature; the backend does not reserve or
   decrement stock when a customer adds an item.
-- Checkout and order creation must revalidate stock server-side and are outside
-  this feature's scope.
+- Order creation revalidates stock and accepts one store per order.
+- Orders may be marked for customer pickup; these orders have no delivery fee
+  and must never create a delivery-partner request.
+- Delivery orders require a delivery address and retain the standard delivery
+  fee.
 
 ## Acceptance criteria
 
 - Search results include the stock and availability needed by the client.
 - Unavailable or zero-stock products cannot be added through the client flow.
 - No cart operation mutates backend inventory.
+- Pickup orders never enter the delivery-partner request flow.

@@ -37,6 +37,9 @@ public class DeliveryService {
 
     @Transactional
     public DeliveryRequest createDeliveryRequest(Order order) {
+        if (order.isSelfPickup()) {
+            throw new IllegalStateException("Pickup orders cannot be assigned to a delivery partner.");
+        }
         Store store = storeService.getStoreById(order.getStoreId());
         User customer = userRepository.findById(order.getUserId())
                 .orElseThrow(() -> new IllegalArgumentException("Customer not found"));
@@ -95,14 +98,18 @@ public class DeliveryService {
         User driver = userRepository.findById(driverId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery partner not found"));
 
+        Order order = orderRepository.findById(request.getOrderId())
+                .orElseThrow(() -> new IllegalArgumentException("Associated order not found"));
+        if (order.isSelfPickup()) {
+            throw new IllegalStateException("Pickup orders cannot be assigned to a delivery partner.");
+        }
+
         request.setStatus(DeliveryStatus.ACCEPTED);
         request.setDeliveryPartnerId(driverId);
         request.setAssignedAt(Instant.now());
         DeliveryRequest savedRequest = deliveryRequestRepository.save(request);
 
         // Update Order details
-        Order order = orderRepository.findById(request.getOrderId())
-                .orElseThrow(() -> new IllegalArgumentException("Associated order not found"));
         order.setDeliveryPartnerId(driverId);
         order.setStatus(OrderStatus.CONFIRMED);
         order.setUpdatedAt(Instant.now());
@@ -165,6 +172,12 @@ public class DeliveryService {
             throw new SecurityException("Unauthorized: You are not assigned to this delivery.");
         }
 
+        Order order = orderRepository.findById(request.getOrderId())
+                .orElseThrow(() -> new IllegalArgumentException("Order not found"));
+        if (order.isSelfPickup()) {
+            throw new IllegalStateException("Pickup orders cannot be managed by a delivery partner.");
+        }
+
         request.setStatus(status);
         if (status == DeliveryStatus.DELIVERED) {
             request.setDeliveredAt(Instant.now());
@@ -184,8 +197,6 @@ public class DeliveryService {
         }
 
         // Update Order in database
-        Order order = orderRepository.findById(request.getOrderId())
-                .orElseThrow(() -> new IllegalArgumentException("Order not found"));
         order.setStatus(orderStatus);
         order.setUpdatedAt(Instant.now());
         orderRepository.save(order);

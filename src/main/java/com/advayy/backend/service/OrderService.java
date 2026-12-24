@@ -38,6 +38,10 @@ public class OrderService {
     @Transactional
     public Order placeOrder(OrderRequest request, String userId) {
         Store store = storeService.getStoreById(request.getStoreId());
+        boolean selfPickup = request.isSelfPickup();
+        if (!selfPickup && !hasCompleteDeliveryAddress(request.getDeliveryAddress())) {
+            throw new IllegalArgumentException("A complete delivery address is required for delivery orders.");
+        }
 
         List<OrderItem> orderItems = new ArrayList<>();
         double subtotal = 0.0;
@@ -75,7 +79,7 @@ public class OrderService {
         }
 
         // Standard flat ₹30 delivery fee, or dynamically set
-        double deliveryFee = 30.00;
+        double deliveryFee = selfPickup ? 0.0 : 30.00;
         double grandTotal = subtotal + deliveryFee;
 
         Order order = Order.builder()
@@ -87,6 +91,7 @@ public class OrderService {
                 .deliveryFee(deliveryFee)
                 .total(grandTotal)
                 .status(OrderStatus.PLACED)
+                .selfPickup(selfPickup)
                 .deliveryAddress(request.getDeliveryAddress())
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
@@ -131,6 +136,13 @@ public class OrderService {
         Order order = getOrderById(id);
         Store store = storeService.getStoreById(order.getStoreId());
 
+        if (order.isSelfPickup() && "DELIVERY_PARTNER".equals(role)) {
+            throw new SecurityException("Pickup orders cannot be managed by a delivery partner.");
+        }
+        if (order.isSelfPickup() && status == OrderStatus.OUT_FOR_DELIVERY) {
+            throw new IllegalArgumentException("Pickup orders cannot be marked out for delivery.");
+        }
+
         // Access Validation based on role
         if (role.equals("STORE_MANAGER") && !store.getManagerId().equals(accessorId)) {
             throw new SecurityException("Unauthorized: You do not manage the store for this order.");
@@ -143,8 +155,7 @@ public class OrderService {
         Order savedOrder = orderRepository.save(order);
 
         // Triggers based on state transitions
-        if (status == OrderStatus.READY_FOR_PICKUP) {
-            // Store manager marks order packed/ready -> Automatically trigger a delivery request search!
+        if (status == OrderStatus.READY_FOR_PICKUP && !savedOrder.isSelfPickup()) {
             deliveryService.createDeliveryRequest(savedOrder);
         }
 
@@ -165,7 +176,9 @@ public class OrderService {
             notifType = NotificationType.ORDER_PACKED;
         } else if (status == OrderStatus.READY_FOR_PICKUP) {
             title = "Ready for Pickup!";
-            message = "Your order is ready. Waiting for a delivery partner.";
+            message = savedOrder.isSelfPickup()
+                    ? "Your order is ready for you to pick up from the store."
+                    : "Your order is ready. Waiting for a delivery partner.";
         } else if (status == OrderStatus.OUT_FOR_DELIVERY) {
             title = "Out for Delivery!";
             message = "A delivery partner is bringing your order.";
@@ -188,5 +201,13 @@ public class OrderService {
         socketIOService.broadcastOrderStatusUpdate(savedOrder.getId(), status.name());
 
         return savedOrder;
+    }
+
+    private boolean hasCompleteDeliveryAddress(Address address) {
+        return address != null
+                && address.getLine1() != null && !address.getLine1().isBlank()
+                && address.getCity() != null && !address.getCity().isBlank()
+                && address.getState() != null && !address.getState().isBlank()
+                && address.getPincode() != null && !address.getPincode().isBlank();
     }
 }

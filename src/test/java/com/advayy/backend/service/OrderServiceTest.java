@@ -1,0 +1,192 @@
+package com.advayy.backend.service;
+
+import com.advayy.backend.dto.request.OrderRequest;
+import com.advayy.backend.model.Address;
+import com.advayy.backend.model.Order;
+import com.advayy.backend.model.OrderStatus;
+import com.advayy.backend.model.Product;
+import com.advayy.backend.model.Store;
+import com.advayy.backend.repository.OrderRepository;
+import com.advayy.backend.repository.ProductRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class OrderServiceTest {
+
+    @Mock
+    private OrderRepository orderRepository;
+
+    @Mock
+    private ProductRepository productRepository;
+
+    @Mock
+    private StoreService storeService;
+
+    @Mock
+    private DeliveryService deliveryService;
+
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private SocketIOService socketIOService;
+
+    @InjectMocks
+    private OrderService orderService;
+
+    @Test
+    void placesPickupOrderWithoutDeliveryFeeOrAddress() {
+        Store store = store();
+        Product product = product();
+        when(storeService.getStoreById("store-1")).thenReturn(store);
+        when(productRepository.findById("product-1")).thenReturn(Optional.of(product));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Order order = orderService.placeOrder(request(true), "user-1");
+
+        assertTrue(order.isSelfPickup());
+        assertEquals(0.0, order.getDeliveryFee());
+        assertEquals(200.0, order.getTotal());
+        assertNull(order.getDeliveryAddress());
+        assertEquals(4, product.getStock());
+        verify(deliveryService, never()).createDeliveryRequest(any());
+    }
+
+    @Test
+    void placesDeliveryOrderWithAddressAndStandardFee() {
+        Store store = store();
+        Product product = product();
+        OrderRequest request = request(false);
+        request.setDeliveryAddress(Address.builder()
+                .line1("1 Main Street")
+                .city("Bengaluru")
+                .state("Karnataka")
+                .pincode("560001")
+                .build());
+        when(storeService.getStoreById("store-1")).thenReturn(store);
+        when(productRepository.findById("product-1")).thenReturn(Optional.of(product));
+        when(productRepository.save(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Order order = orderService.placeOrder(request, "user-1");
+
+        assertFalse(order.isSelfPickup());
+        assertEquals(30.0, order.getDeliveryFee());
+        assertEquals(230.0, order.getTotal());
+        assertEquals("1 Main Street", order.getDeliveryAddress().getLine1());
+    }
+
+    @Test
+    void pickupOrderDoesNotCreateDeliveryRequestWhenReady() {
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .userId("user-1")
+                .status(OrderStatus.PLACED)
+                .selfPickup(true)
+                .build();
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(storeService.getStoreById("store-1")).thenReturn(store());
+        when(orderRepository.save(any(Order.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Order updated = orderService.updateOrderStatus(
+                "order-1",
+                OrderStatus.READY_FOR_PICKUP,
+                "manager-1",
+                "STORE_MANAGER"
+        );
+
+        assertEquals(OrderStatus.READY_FOR_PICKUP, updated.getStatus());
+        assertTrue(updated.isSelfPickup());
+        verify(deliveryService, never()).createDeliveryRequest(any());
+    }
+
+    @Test
+    void rejectsDeliveryOrderWithoutCompleteAddress() {
+        when(storeService.getStoreById("store-1")).thenReturn(store());
+
+        IllegalArgumentException error = assertThrows(
+                IllegalArgumentException.class,
+                () -> orderService.placeOrder(request(false), "user-1")
+        );
+
+        assertEquals(
+                "A complete delivery address is required for delivery orders.",
+                error.getMessage()
+        );
+        verify(productRepository, never()).findById(any());
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
+    void rejectsDeliveryPartnerUpdatesForPickupOrders() {
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .selfPickup(true)
+                .build();
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(storeService.getStoreById("store-1")).thenReturn(store());
+
+        assertThrows(
+                SecurityException.class,
+                () -> orderService.updateOrderStatus(
+                        "order-1",
+                        OrderStatus.OUT_FOR_DELIVERY,
+                        "partner-1",
+                        "DELIVERY_PARTNER"
+                )
+        );
+
+        verify(orderRepository, never()).save(any(Order.class));
+        verify(deliveryService, never()).createDeliveryRequest(any());
+    }
+
+    private OrderRequest request(boolean selfPickup) {
+        OrderRequest request = new OrderRequest();
+        request.setStoreId("store-1");
+        request.setSelfPickup(selfPickup);
+        OrderRequest.OrderItemRequest item = new OrderRequest.OrderItemRequest();
+        item.setProductId("product-1");
+        item.setQuantity(1);
+        request.setItems(List.of(item));
+        return request;
+    }
+
+    private Store store() {
+        return Store.builder()
+                .id("store-1")
+                .name("Market")
+                .managerId("manager-1")
+                .build();
+    }
+
+    private Product product() {
+        return Product.builder()
+                .id("product-1")
+                .storeId("store-1")
+                .name("Apples")
+                .price(200.0)
+                .stock(5)
+                .isAvailable(true)
+                .build();
+    }
+}
