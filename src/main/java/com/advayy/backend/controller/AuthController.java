@@ -9,6 +9,7 @@ import com.advayy.backend.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -46,5 +47,15 @@ public class AuthController {
         } catch (Exception ex) {
             return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
         }
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse> handleValidationError(MethodArgumentNotValidException ex) {
+        String message = ex.getBindingResult().getFieldErrors().stream()
+                .map(error -> error.getDefaultMessage())
+                .filter(java.util.Objects::nonNull)
+                .findFirst()
+                .orElse("Invalid request.");
+        return ResponseEntity.badRequest().body(new ApiResponse(false, message));
     }
 }
