@@ -3,6 +3,7 @@ package com.advayy.backend.service;
 import com.advayy.backend.dto.request.LoginRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
 import com.advayy.backend.dto.response.JwtResponse;
+import com.advayy.backend.dto.response.UserProfileResponse;
 import com.advayy.backend.model.Address;
 import com.advayy.backend.model.User;
 import com.advayy.backend.model.UserRole;
@@ -102,6 +103,24 @@ public class AuthService {
         UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
         return userRepository.findById(userPrincipal.getId())
                 .orElseThrow(() -> new UsernameNotFoundException("User session is valid, but user document was not found!"));
+    }
+
+    public UserProfileResponse getCurrentUserProfile() {
+        User user = getCurrentUser();
+        Double latitude = user.getLocation() != null ? user.getLocation().getY() : null;
+        Double longitude = user.getLocation() != null ? user.getLocation().getX() : null;
+
+        return UserProfileResponse.builder()
+                .id(user.getId())
+                .name(user.getName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .role(user.getRole())
+                .avatar(user.getAvatar())
+                .address(user.getAddress())
+                .latitude(latitude)
+                .longitude(longitude)
+                .build();
     }
 
     private JwtResponse mapUserToJwtResponse(User user, String token) {
