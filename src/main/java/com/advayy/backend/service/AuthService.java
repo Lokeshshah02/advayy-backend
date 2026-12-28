@@ -2,11 +2,11 @@ package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.LoginRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
+import com.advayy.backend.dto.request.UpdateProfileRequest;
 import com.advayy.backend.dto.response.JwtResponse;
 import com.advayy.backend.dto.response.UserProfileResponse;
 import com.advayy.backend.model.Address;
 import com.advayy.backend.model.User;
-import com.advayy.backend.model.UserRole;
 import com.advayy.backend.repository.UserRepository;
 import com.advayy.backend.security.JwtTokenProvider;
 import com.advayy.backend.security.UserPrincipal;
@@ -20,8 +20,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
 import java.time.Instant;
-import java.util.Optional;
 
 @Service
 public class AuthService {
@@ -106,7 +106,48 @@ public class AuthService {
     }
 
     public UserProfileResponse getCurrentUserProfile() {
+        return toProfileResponse(getCurrentUser());
+    }
+
+    public UserProfileResponse updateCurrentUserProfile(UpdateProfileRequest request) {
         User user = getCurrentUser();
+        String trimmedName = request.getName() == null ? "" : request.getName().trim();
+        if (trimmedName.length() < 2 || trimmedName.length() > 100) {
+            throw new IllegalArgumentException("Name must be between 2 and 100 characters.");
+        }
+        user.setName(trimmedName);
+
+        if (request.getAvatar() != null) {
+            String trimmedAvatar = request.getAvatar().trim();
+            if (trimmedAvatar.isEmpty()) {
+                user.setAvatar(null);
+            } else {
+                validateAvatarUrl(trimmedAvatar);
+                user.setAvatar(trimmedAvatar);
+            }
+        }
+
+        User savedUser = userRepository.save(user);
+        return toProfileResponse(savedUser);
+    }
+
+    private void validateAvatarUrl(String avatarUrl) {
+        if (avatarUrl.startsWith("/api/files/")) {
+            return;
+        }
+        try {
+            URI uri = URI.create(avatarUrl);
+            String scheme = uri.getScheme();
+            if (uri.getHost() != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                return;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Handled below with a clear validation message.
+        }
+        throw new IllegalArgumentException("Avatar must be a valid image URL.");
+    }
+
+    private UserProfileResponse toProfileResponse(User user) {
         Double latitude = user.getLocation() != null ? user.getLocation().getY() : null;
         Double longitude = user.getLocation() != null ? user.getLocation().getX() : null;
 

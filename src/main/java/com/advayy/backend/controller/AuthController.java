@@ -2,6 +2,7 @@ package com.advayy.backend.controller;
 
 import com.advayy.backend.dto.request.LoginRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
+import com.advayy.backend.dto.request.UpdateProfileRequest;
 import com.advayy.backend.dto.response.ApiResponse;
 import com.advayy.backend.dto.response.JwtResponse;
 import com.advayy.backend.dto.response.UserProfileResponse;
@@ -44,6 +45,18 @@ public class AuthController {
         try {
             UserProfileResponse profile = authService.getCurrentUserProfile();
             return ResponseEntity.ok(new ApiResponse(true, "Profile loaded successfully!", profile));
+        } catch (Exception ex) {
+            return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PatchMapping("/profile")
+    public ResponseEntity<?> updateUserProfile(@Valid @RequestBody UpdateProfileRequest request) {
+        try {
+            UserProfileResponse profile = authService.updateCurrentUserProfile(request);
+            return ResponseEntity.ok(new ApiResponse(true, "Profile updated successfully!", profile));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         } catch (Exception ex) {
             return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
         }
