@@ -37,6 +37,11 @@ public class ProductService {
     }
 
     public List<ProductSearchResponse> searchProductsNearby(String query, Double latitude, Double longitude, Double radiusInKm) {
+        String trimmedQuery = query == null ? "" : query.trim();
+        if (trimmedQuery.isEmpty()) {
+            return new ArrayList<>();
+        }
+
         // 1. Fetch stores within radius
         List<Store> nearbyStores = storeService.getNearbyStores(latitude, longitude, radiusInKm);
         if (nearbyStores.isEmpty()) {
@@ -49,8 +54,8 @@ public class ProductService {
 
         List<String> storeIds = new ArrayList<>(storeMap.keySet());
 
-        // 2. Query products in these stores
-        List<Product> products = productRepository.searchProductsInStores(storeIds, query);
+        // 2. Query products in these stores using escaped literal regex
+        List<Product> products = productRepository.searchProductsInStores(storeIds, escapeRegex(trimmedQuery));
 
         // 3. Construct search response and compute distances
         List<ProductSearchResponse> responses = products.stream().map(product -> {
@@ -183,6 +188,10 @@ public class ProductService {
             throw new IllegalArgumentException("Category name already exists!");
         }
         return categoryRepository.save(category);
+    }
+
+    private String escapeRegex(String input) {
+        return input.replaceAll("([\\\\.^$|?*+()\\[\\]{}])", "\\\\$1");
     }
 
     // Helper: Haversine distance calculator

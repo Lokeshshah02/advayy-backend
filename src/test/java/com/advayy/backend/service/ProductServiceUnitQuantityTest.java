@@ -91,4 +91,19 @@ class ProductServiceUnitQuantityTest {
 
         assertEquals(1.0, created.getUnitQuantity());
     }
+
+    @Test
+    void escapesRegexSpecialCharactersAndSkipsBlankQueries() {
+        Store store = Store.builder()
+                .id("store-1")
+                .name("Market")
+                .location(new GeoJsonPoint(77.5946, 12.9716))
+                .build();
+        when(storeService.getNearbyStores(12.9716, 77.5946, 5.0)).thenReturn(List.of(store));
+        when(productRepository.searchProductsInStores(List.of("store-1"), "milk \\(1L\\) \\+ bread"))
+                .thenReturn(List.of());
+
+        assertEquals(0, productService.searchProductsNearby("   ", 12.9716, 77.5946, 5.0).size());
+        assertEquals(0, productService.searchProductsNearby("milk (1L) + bread", 12.9716, 77.5946, 5.0).size());
+    }
 }
