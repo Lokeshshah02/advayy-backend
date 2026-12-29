@@ -13,6 +13,7 @@ public class StoreRequest {
 
     private String description;
     private String image;
+    private List<String> images;
 
     @NotBlank(message = "Address line 1 is required")
     private String line1;
@@ -21,6 +22,7 @@ public class StoreRequest {
     private String city;
     @NotBlank(message = "State is required")
     private String state;
+    private String country;
     @NotBlank(message = "Pincode is required")
     private String pincode;
 

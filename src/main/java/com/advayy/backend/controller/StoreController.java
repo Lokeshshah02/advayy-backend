@@ -2,6 +2,7 @@ package com.advayy.backend.controller;
 
 import com.advayy.backend.dto.request.StoreRequest;
 import com.advayy.backend.dto.response.ApiResponse;
+import com.advayy.backend.dto.response.ManagerAnalyticsResponse;
 import com.advayy.backend.dto.response.NearbyStoreResponse;
 import com.advayy.backend.model.Store;
 import com.advayy.backend.model.User;
@@ -113,6 +114,18 @@ public class StoreController {
             User currentManager = authService.getCurrentUser();
             List<Store> stores = storeService.getStoresByManagerId(currentManager.getId());
             return ResponseEntity.ok(new ApiResponse(true, "Manager stores loaded!", stores));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/manager/analytics")
+    @PreAuthorize("hasRole('STORE_MANAGER')")
+    public ResponseEntity<?> getManagerAnalytics() {
+        try {
+            User currentManager = authService.getCurrentUser();
+            ManagerAnalyticsResponse analytics = storeService.getManagerAnalytics(currentManager.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Manager analytics loaded!", analytics));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }

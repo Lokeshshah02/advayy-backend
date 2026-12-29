@@ -1,7 +1,13 @@
 package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.StoreRequest;
+import com.advayy.backend.dto.response.ManagerAnalyticsResponse;
+import com.advayy.backend.model.Order;
+import com.advayy.backend.model.OrderStatus;
+import com.advayy.backend.model.Product;
 import com.advayy.backend.model.Store;
+import com.advayy.backend.repository.OrderRepository;
+import com.advayy.backend.repository.ProductRepository;
 import com.advayy.backend.repository.StoreRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -9,7 +15,11 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -20,6 +30,12 @@ class StoreServiceTest {
 
     @Mock
     private StoreRepository storeRepository;
+
+    @Mock
+    private ProductRepository productRepository;
+
+    @Mock
+    private OrderRepository orderRepository;
 
     @InjectMocks
     private StoreService storeService;
@@ -42,6 +58,79 @@ class StoreServiceTest {
 
         assertNotNull(first);
         assertNotNull(second);
+        assertEquals("India", first.getAddress().getCountry());
         verify(storeRepository, times(2)).save(any(Store.class));
+    }
+
+    @Test
+    void persistsMultipleDistinctStoreImagesAndSetsPrimaryImage() {
+        StoreRequest request = new StoreRequest();
+        request.setName("Photo Market");
+        request.setLine1("1 Main Street");
+        request.setCity("Bengaluru");
+        request.setState("Karnataka");
+        request.setPincode("560001");
+        request.setLatitude(12.9716);
+        request.setLongitude(77.5946);
+        request.setDeliveryRadius(5.0);
+        request.setImages(List.of(
+                "http://10.0.2.2:8080/api/files/507f1f77bcf86cd799439011",
+                "http://10.0.2.2:8080/api/files/507f1f77bcf86cd799439012",
+                "http://10.0.2.2:8080/api/files/507f1f77bcf86cd799439011"
+        ));
+        when(storeRepository.save(any(Store.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Store created = storeService.createStore(request, "manager-1");
+
+        assertEquals(2, created.getImages().size());
+        assertEquals("http://10.0.2.2:8080/api/files/507f1f77bcf86cd799439011", created.getImage());
+    }
+
+    @Test
+    void rejectsUnsafeStoreImageUrls() {
+        StoreRequest request = new StoreRequest();
+        request.setName("Bad Image Market");
+        request.setLine1("1 Main Street");
+        request.setCity("Bengaluru");
+        request.setState("Karnataka");
+        request.setPincode("560001");
+        request.setLatitude(12.9716);
+        request.setLongitude(77.5946);
+        request.setDeliveryRadius(5.0);
+        request.setImages(List.of("javascript:alert(1)"));
+
+        assertThrows(IllegalArgumentException.class, () -> storeService.createStore(request, "manager-1"));
+    }
+
+    @Test
+    void computesManagerAnalyticsAcrossOwnedStores() {
+        Store openStore = Store.builder().id("s1").name("Store One").isOpen(true).rating(4.8).build();
+        Store closedStore = Store.builder().id("s2").name("Store Two").isOpen(false).rating(4.5).build();
+        when(storeRepository.findAllByManagerId("manager-1")).thenReturn(List.of(openStore, closedStore));
+
+        when(productRepository.findByStoreIdIn(List.of("s1", "s2"))).thenReturn(List.of(
+                Product.builder().id("p1").storeId("s1").stock(20).isAvailable(true).build(),
+                Product.builder().id("p2").storeId("s1").stock(3).isAvailable(true).build(),
+                Product.builder().id("p3").storeId("s2").stock(0).isAvailable(false).build()
+        ));
+
+        when(orderRepository.findByStoreIdIn(List.of("s1", "s2"))).thenReturn(List.of(
+                Order.builder().id("o1").storeId("s1").status(OrderStatus.PLACED).total(250.0).build(),
+                Order.builder().id("o2").storeId("s1").status(OrderStatus.DELIVERED).total(150.0).build(),
+                Order.builder().id("o3").storeId("s2").status(OrderStatus.CANCELLED).total(999.0).build()
+        ));
+
+        ManagerAnalyticsResponse analytics = storeService.getManagerAnalytics("manager-1");
+
+        assertEquals(2, analytics.getTotalStores());
+        assertEquals(1, analytics.getOpenStores());
+        assertEquals(3, analytics.getTotalProducts());
+        assertEquals(2, analytics.getLowStockProducts());
+        assertEquals(3, analytics.getTotalOrders());
+        assertEquals(1, analytics.getActiveOrders());
+        assertEquals(1, analytics.getCompletedOrders());
+        assertEquals(400.0, analytics.getTotalRevenue());
+        assertEquals(2, analytics.getStores().size());
+        assertEquals(400.0, analytics.getStores().get(0).getRevenue());
     }
 }

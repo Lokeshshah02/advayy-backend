@@ -1,8 +1,14 @@
 package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.StoreRequest;
+import com.advayy.backend.dto.response.ManagerAnalyticsResponse;
 import com.advayy.backend.model.Address;
+import com.advayy.backend.model.Order;
+import com.advayy.backend.model.OrderStatus;
+import com.advayy.backend.model.Product;
 import com.advayy.backend.model.Store;
+import com.advayy.backend.repository.OrderRepository;
+import com.advayy.backend.repository.ProductRepository;
 import com.advayy.backend.repository.StoreRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.geo.Distance;
@@ -11,14 +17,27 @@ import org.springframework.data.geo.Point;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class StoreService {
+    private static final int LOW_STOCK_THRESHOLD = 5;
 
     @Autowired
     private StoreRepository storeRepository;
+
+    @Autowired
+    private ProductRepository productRepository;
+
+    @Autowired
+    private OrderRepository orderRepository;
 
     public List<Store> getNearbyStores(Double latitude, Double longitude, Double radiusInKm) {
         // GeoJSON coordinate order: (longitude, latitude)
@@ -42,20 +61,17 @@ public class StoreService {
 
     public Store createStore(StoreRequest request, String managerId) {
         GeoJsonPoint geoPoint = new GeoJsonPoint(request.getLongitude(), request.getLatitude());
+        List<String> resolvedImages = resolveStoreImages(request);
+        String primaryImage = resolvedImages.isEmpty() ? null : resolvedImages.get(0);
 
-        Address address = Address.builder()
-                .line1(request.getLine1())
-                .line2(request.getLine2())
-                .city(request.getCity())
-                .state(request.getState())
-                .pincode(request.getPincode())
-                .build();
+        Address address = buildAddress(request);
 
         Store store = Store.builder()
                 .managerId(managerId)
                 .name(request.getName())
                 .description(request.getDescription())
-                .image(request.getImage())
+                .image(primaryImage)
+                .images(resolvedImages)
                 .address(address)
                 .location(geoPoint)
                 .categories(request.getCategories())
@@ -77,18 +93,13 @@ public class StoreService {
 
         store.setName(request.getName());
         store.setDescription(request.getDescription());
-        if (request.getImage() != null) {
-            store.setImage(request.getImage());
+        if (request.getImage() != null || request.getImages() != null) {
+            List<String> resolvedImages = resolveStoreImages(request);
+            store.setImages(resolvedImages);
+            store.setImage(resolvedImages.isEmpty() ? null : resolvedImages.get(0));
         }
 
-        Address address = Address.builder()
-                .line1(request.getLine1())
-                .line2(request.getLine2())
-                .city(request.getCity())
-                .state(request.getState())
-                .pincode(request.getPincode())
-                .build();
-        store.setAddress(address);
+        store.setAddress(buildAddress(request));
 
         GeoJsonPoint geoPoint = new GeoJsonPoint(request.getLongitude(), request.getLatitude());
         store.setLocation(geoPoint);
@@ -112,7 +123,156 @@ public class StoreService {
         if (!store.getManagerId().equals(managerId)) {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
-        store.setIsOpen(!store.getIsOpen());
+        store.setIsOpen(!Boolean.TRUE.equals(store.getIsOpen()));
         return storeRepository.save(store);
+    }
+
+    public ManagerAnalyticsResponse getManagerAnalytics(String managerId) {
+        List<Store> stores = storeRepository.findAllByManagerId(managerId);
+        if (stores.isEmpty()) {
+            return ManagerAnalyticsResponse.builder()
+                    .totalStores(0)
+                    .openStores(0)
+                    .totalProducts(0)
+                    .lowStockProducts(0)
+                    .totalOrders(0)
+                    .activeOrders(0)
+                    .completedOrders(0)
+                    .totalRevenue(0.0)
+                    .stores(List.of())
+                    .build();
+        }
+
+        List<String> storeIds = stores.stream().map(Store::getId).toList();
+        Map<String, List<Product>> productsByStore = productRepository.findByStoreIdIn(storeIds)
+                .stream()
+                .collect(Collectors.groupingBy(Product::getStoreId));
+        Map<String, List<Order>> ordersByStore = orderRepository.findByStoreIdIn(storeIds)
+                .stream()
+                .collect(Collectors.groupingBy(Order::getStoreId));
+
+        int openStores = 0;
+        int totalProducts = 0;
+        int lowStockProducts = 0;
+        int totalOrders = 0;
+        int activeOrders = 0;
+        int completedOrders = 0;
+        double totalRevenue = 0.0;
+
+        List<ManagerAnalyticsResponse.StoreAnalyticsItem> storeItems = new ArrayList<>();
+        for (Store store : stores) {
+            boolean isOpen = Boolean.TRUE.equals(store.getIsOpen());
+            if (isOpen) {
+                openStores++;
+            }
+
+            List<Product> storeProducts = productsByStore.getOrDefault(store.getId(), List.of());
+            int storeLowStock = (int) storeProducts.stream()
+                    .filter(p -> !Boolean.TRUE.equals(p.getIsAvailable())
+                            || p.getStock() == null
+                            || p.getStock() <= LOW_STOCK_THRESHOLD)
+                    .count();
+
+            List<Order> storeOrders = ordersByStore.getOrDefault(store.getId(), List.of());
+            int storeActiveOrders = (int) storeOrders.stream()
+                    .filter(o -> o.getStatus() != OrderStatus.DELIVERED && o.getStatus() != OrderStatus.CANCELLED)
+                    .count();
+            int storeCompletedOrders = (int) storeOrders.stream()
+                    .filter(o -> o.getStatus() == OrderStatus.DELIVERED)
+                    .count();
+            double storeRevenue = storeOrders.stream()
+                    .filter(o -> o.getStatus() != OrderStatus.CANCELLED && o.getTotal() != null)
+                    .mapToDouble(Order::getTotal)
+                    .sum();
+
+            totalProducts += storeProducts.size();
+            lowStockProducts += storeLowStock;
+            totalOrders += storeOrders.size();
+            activeOrders += storeActiveOrders;
+            completedOrders += storeCompletedOrders;
+            totalRevenue += storeRevenue;
+
+            List<String> images = store.getImages();
+            if ((images == null || images.isEmpty()) && store.getImage() != null && !store.getImage().isBlank()) {
+                images = List.of(store.getImage());
+            }
+
+            storeItems.add(ManagerAnalyticsResponse.StoreAnalyticsItem.builder()
+                    .id(store.getId())
+                    .name(store.getName())
+                    .description(store.getDescription())
+                    .image(store.getImage())
+                    .images(images != null ? images : List.of())
+                    .address(store.getAddress())
+                    .isOpen(isOpen)
+                    .rating(store.getRating())
+                    .productCount(storeProducts.size())
+                    .lowStockCount(storeLowStock)
+                    .orderCount(storeOrders.size())
+                    .activeOrderCount(storeActiveOrders)
+                    .revenue(Math.round(storeRevenue * 100.0) / 100.0)
+                    .build());
+        }
+
+        return ManagerAnalyticsResponse.builder()
+                .totalStores(stores.size())
+                .openStores(openStores)
+                .totalProducts(totalProducts)
+                .lowStockProducts(lowStockProducts)
+                .totalOrders(totalOrders)
+                .activeOrders(activeOrders)
+                .completedOrders(completedOrders)
+                .totalRevenue(Math.round(totalRevenue * 100.0) / 100.0)
+                .stores(storeItems)
+                .build();
+    }
+
+    private Address buildAddress(StoreRequest request) {
+        String country = request.getCountry() != null && !request.getCountry().isBlank()
+                ? request.getCountry().trim()
+                : "India";
+        return Address.builder()
+                .line1(request.getLine1())
+                .line2(request.getLine2())
+                .city(request.getCity())
+                .state(request.getState())
+                .country(country)
+                .pincode(request.getPincode())
+                .build();
+    }
+
+    private List<String> resolveStoreImages(StoreRequest request) {
+        Set<String> resolved = new LinkedHashSet<>();
+        if (request.getImage() != null && !request.getImage().isBlank()) {
+            String trimmed = request.getImage().trim();
+            validateImageUrl(trimmed);
+            resolved.add(trimmed);
+        }
+        if (request.getImages() != null) {
+            for (String imageUrl : request.getImages()) {
+                if (imageUrl != null && !imageUrl.isBlank()) {
+                    String trimmed = imageUrl.trim();
+                    validateImageUrl(trimmed);
+                    resolved.add(trimmed);
+                }
+            }
+        }
+        return new ArrayList<>(resolved);
+    }
+
+    private void validateImageUrl(String imageUrl) {
+        if (imageUrl.startsWith("/api/files/")) {
+            return;
+        }
+        try {
+            URI uri = URI.create(imageUrl);
+            String scheme = uri.getScheme();
+            if (uri.getHost() != null && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
+                return;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Handled below
+        }
+        throw new IllegalArgumentException("Store image must be a valid image URL.");
     }
 }
