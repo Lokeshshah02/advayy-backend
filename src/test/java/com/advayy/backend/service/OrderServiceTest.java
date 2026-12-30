@@ -165,6 +165,48 @@ class OrderServiceTest {
         verify(deliveryService, never()).createDeliveryRequest(any());
     }
 
+    @Test
+    void loadsOrdersAcrossAllStoresOwnedByManager() {
+        Store first = store();
+        Store second = Store.builder().id("store-2").name("Bakery").managerId("manager-1").build();
+        Order expected = Order.builder().id("ord-1").storeId("store-2").build();
+        when(storeService.getStoresByManagerId("manager-1")).thenReturn(List.of(first, second));
+        when(orderRepository.findByStoreIdInOrderByCreatedAtDesc(List.of("store-1", "store-2")))
+                .thenReturn(List.of(expected));
+
+        List<Order> result = orderService.getOrdersForManager("manager-1", null);
+
+        assertEquals(1, result.size());
+        assertEquals("ord-1", result.get(0).getId());
+    }
+
+    @Test
+    void rejectsWrongPickupCodeWhenCompletingSelfPickupOrder() {
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .selfPickup(true)
+                .pickupCode("4321")
+                .status(OrderStatus.READY_FOR_PICKUP)
+                .build();
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(storeService.getStoreById("store-1")).thenReturn(store());
+
+        IllegalArgumentException error = assertThrows(
+                IllegalArgumentException.class,
+                () -> orderService.updateOrderStatus(
+                        "order-1",
+                        OrderStatus.DELIVERED,
+                        "manager-1",
+                        "STORE_MANAGER",
+                        "9999"
+                )
+        );
+
+        assertEquals("Invalid self-pickup verification code.", error.getMessage());
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
     private OrderRequest request(boolean selfPickup) {
         OrderRequest request = new OrderRequest();
         request.setStoreId("store-1");

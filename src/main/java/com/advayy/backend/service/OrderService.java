@@ -142,8 +142,37 @@ public class OrderService {
         return orderRepository.findByStoreIdOrderByCreatedAtDesc(storeId);
     }
 
+    public List<Order> getOrdersForManager(String managerId, String storeId) {
+        if (storeId != null && !storeId.isBlank()) {
+            Store store = storeService.getStoreById(storeId);
+            if (!store.getManagerId().equals(managerId)) {
+                throw new SecurityException("Unauthorized: You do not manage this store.");
+            }
+            return orderRepository.findByStoreIdOrderByCreatedAtDesc(storeId);
+        }
+        List<String> storeIds = storeService.getStoresByManagerId(managerId)
+                .stream()
+                .map(Store::getId)
+                .toList();
+        if (storeIds.isEmpty()) {
+            return List.of();
+        }
+        return orderRepository.findByStoreIdInOrderByCreatedAtDesc(storeIds);
+    }
+
     @Transactional
     public Order updateOrderStatus(String id, OrderStatus status, String accessorId, String role) {
+        return updateOrderStatus(id, status, accessorId, role, null);
+    }
+
+    @Transactional
+    public Order updateOrderStatus(
+            String id,
+            OrderStatus status,
+            String accessorId,
+            String role,
+            String pickupCode
+    ) {
         Order order = getOrderById(id);
         Store store = storeService.getStoreById(order.getStoreId());
 
@@ -159,6 +188,16 @@ public class OrderService {
             throw new SecurityException("Unauthorized: You do not manage the store for this order.");
         } else if (role.equals("DELIVERY_PARTNER") && order.getDeliveryPartnerId() != null && !order.getDeliveryPartnerId().equals(accessorId)) {
             throw new SecurityException("Unauthorized: You are not the assigned delivery partner for this order.");
+        }
+
+        if (order.isSelfPickup()
+                && status == OrderStatus.DELIVERED
+                && order.getPickupCode() != null
+                && !order.getPickupCode().isBlank()
+                && pickupCode != null
+                && !pickupCode.isBlank()
+                && !order.getPickupCode().equals(pickupCode.trim())) {
+            throw new IllegalArgumentException("Invalid self-pickup verification code.");
         }
 
         order.setStatus(status);

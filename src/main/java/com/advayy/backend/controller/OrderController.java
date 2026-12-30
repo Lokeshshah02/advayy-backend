@@ -66,8 +66,7 @@ public class OrderController {
     public ResponseEntity<?> getStoreOrders(@RequestParam(required = false) String storeId) {
         try {
             User currentManager = authService.getCurrentUser();
-            // Store details can also be resolved from currentManager
-            List<Order> orders = orderService.getOrdersForStore(storeId);
+            List<Order> orders = orderService.getOrdersForManager(currentManager.getId(), storeId);
             return ResponseEntity.ok(new ApiResponse(true, "Store orders loaded successfully!", orders));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
@@ -79,11 +78,12 @@ public class OrderController {
     public ResponseEntity<?> updateOrderStatus(
             @PathVariable String id,
             @RequestParam OrderStatus status,
+            @RequestParam(required = false) String pickupCode,
             @AuthenticationPrincipal UserPrincipal principal) {
         try {
             // Extracts role name from principal ROLE_STORE_MANAGER -> STORE_MANAGER
             String role = principal.getAuthorities().iterator().next().getAuthority().replace("ROLE_", "");
-            Order order = orderService.updateOrderStatus(id, status, principal.getId(), role);
+            Order order = orderService.updateOrderStatus(id, status, principal.getId(), role, pickupCode);
             return ResponseEntity.ok(new ApiResponse(true, "Order status updated successfully!", order));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
