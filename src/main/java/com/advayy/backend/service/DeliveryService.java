@@ -349,6 +349,46 @@ public class DeliveryService {
                 .toList();
     }
 
+    @Transactional
+    public DeliveryRequest updateDeliveryLocation(
+            String requestId,
+            Double latitude,
+            Double longitude,
+            String driverId) {
+        if (latitude == null || longitude == null
+                || !Double.isFinite(latitude) || !Double.isFinite(longitude)
+                || latitude < -90.0 || latitude > 90.0
+                || longitude < -180.0 || longitude > 180.0) {
+            throw new IllegalArgumentException("Valid GPS latitude and longitude are required.");
+        }
+
+        DeliveryRequest request = deliveryRequestRepository.findById(requestId)
+                .orElseThrow(() -> new IllegalArgumentException("Delivery request not found"));
+
+        if (!driverId.equals(request.getDeliveryPartnerId())) {
+            throw new SecurityException("Unauthorized: You are not assigned to this delivery.");
+        }
+        if (request.getStatus() == DeliveryStatus.DELIVERED) {
+            throw new IllegalStateException("Completed deliveries no longer accept location updates.");
+        }
+
+        Instant now = Instant.now();
+        request.setDriverLatitude(latitude);
+        request.setDriverLongitude(longitude);
+        request.setDriverLocationUpdatedAt(now);
+        DeliveryRequest savedRequest = deliveryRequestRepository.save(request);
+
+        Order order = orderRepository.findById(request.getOrderId())
+                .orElseThrow(() -> new IllegalArgumentException("Order not found"));
+        order.setDriverLatitude(latitude);
+        order.setDriverLongitude(longitude);
+        order.setDriverLocationUpdatedAt(now);
+        orderRepository.save(order);
+
+        socketIOService.broadcastLocationUpdate(order.getId(), latitude, longitude);
+        return savedRequest;
+    }
+
     // Helper: Haversine distance calculator
     private double calculateDistance(double lat1, double lon1, double lat2, double lon2) {
         double earthRadius = 6371; // km

@@ -249,4 +249,37 @@ class DeliveryServicePickupTest {
         assertEquals("d1", todayOnly.get(0).getId());
         assertEquals(2, sevenDays.size());
     }
+
+    @Test
+    void updatesLiveDriverCoordinatesOnDeliveryAndSyncedOrder() {
+        DeliveryRequest request = DeliveryRequest.builder()
+                .id("d1")
+                .orderId("order-1")
+                .deliveryPartnerId("driver-1")
+                .status(DeliveryStatus.IN_TRANSIT)
+                .build();
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .userId("user-1")
+                .build();
+
+        when(deliveryRequestRepository.findById("d1")).thenReturn(Optional.of(request));
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(deliveryRequestRepository.save(any(DeliveryRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DeliveryRequest updated = deliveryService.updateDeliveryLocation("d1", 12.9716, 77.5946, "driver-1");
+
+        assertEquals(12.9716, updated.getDriverLatitude());
+        assertEquals(77.5946, updated.getDriverLongitude());
+        assertEquals(12.9716, order.getDriverLatitude());
+        assertEquals(77.5946, order.getDriverLongitude());
+        verify(socketIOService).broadcastLocationUpdate("order-1", 12.9716, 77.5946);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> deliveryService.updateDeliveryLocation("d1", 120.0, 77.5946, "driver-1")
+        );
+    }
 }

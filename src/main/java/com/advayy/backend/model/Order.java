@@ -55,6 +55,12 @@ public class Order {
 
     private String deliveryPartnerName;
 
+    private Double driverLatitude;
+
+    private Double driverLongitude;
+
+    private Instant driverLocationUpdatedAt;
+
     private Address deliveryAddress;
 
     @CreatedDate

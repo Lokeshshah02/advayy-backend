@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -131,6 +132,21 @@ public class DeliveryController {
         }
     }
 
+    @PatchMapping("/{id}/location")
+    public ResponseEntity<?> updateDeliveryLocation(
+            @PathVariable String id,
+            @RequestBody Map<String, Double> payload) {
+        try {
+            User driver = authService.getCurrentUser();
+            Double latitude = payload != null ? payload.get("latitude") : null;
+            Double longitude = payload != null ? payload.get("longitude") : null;
+            DeliveryRequest updated = deliveryService.updateDeliveryLocation(id, latitude, longitude, driver.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Live location updated!", mapToDeliveryResponse(updated)));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
     private DeliveryResponse mapToDeliveryResponse(DeliveryRequest request) {
         return DeliveryResponse.builder()
                 .id(request.getId())
@@ -152,6 +168,9 @@ public class DeliveryController {
                 .status(request.getStatus().name())
                 .assignedAt(request.getAssignedAt())
                 .deliveredAt(request.getDeliveredAt())
+                .driverLatitude(request.getDriverLatitude())
+                .driverLongitude(request.getDriverLongitude())
+                .driverLocationUpdatedAt(request.getDriverLocationUpdatedAt())
                 .build();
     }
 }

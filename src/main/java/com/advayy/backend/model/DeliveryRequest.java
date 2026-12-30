@@ -62,4 +62,10 @@ public class DeliveryRequest {
     private Instant assignedAt;
 
     private Instant deliveredAt;
+
+    private Double driverLatitude;
+
+    private Double driverLongitude;
+
+    private Instant driverLocationUpdatedAt;
 }
