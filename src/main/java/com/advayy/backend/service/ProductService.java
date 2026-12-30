@@ -98,6 +98,7 @@ public class ProductService {
         if (!store.getManagerId().equals(managerId)) {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
+        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
 
         Product product = Product.builder()
                 .storeId(request.getStoreId())
@@ -125,6 +126,7 @@ public class ProductService {
         if (!store.getManagerId().equals(managerId)) {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
+        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
 
         product.setName(request.getName());
         product.setDescription(request.getDescription());
@@ -161,6 +163,7 @@ public class ProductService {
         if (!store.getManagerId().equals(managerId)) {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
+        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
 
         productRepository.delete(product);
     }
@@ -173,6 +176,7 @@ public class ProductService {
         if (!store.getManagerId().equals(managerId)) {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
+        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
 
         product.setIsAvailable(!product.getIsAvailable());
         return productRepository.save(product);
@@ -188,6 +192,16 @@ public class ProductService {
             throw new IllegalArgumentException("Category name already exists!");
         }
         return categoryRepository.save(category);
+    }
+
+    private void validateDiscountPrice(Double price, Double discountPrice) {
+        if (discountPrice == null) {
+            return;
+        }
+        if (discountPrice < 0 || price == null || discountPrice >= price) {
+            throw new IllegalArgumentException(
+                    "Offer price must be zero or greater and lower than regular price.");
+        }
     }
 
     private String escapeRegex(String input) {
