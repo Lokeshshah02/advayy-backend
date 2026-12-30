@@ -62,8 +62,11 @@ public class DeliveryService {
                 .storeName(store.getName())
                 .pickupLocation(pickupLoc)
                 .deliveryLocation(deliveryLoc)
+                .pickupAddress(store.getAddress())
                 .deliveryAddress(order.getDeliveryAddress())
                 .customerName(customer.getName())
+                .customerPhone(customer.getPhone())
+                .itemCount(order.getItems() != null ? order.getItems().size() : 0)
                 .estimatedDistance(Math.round(distance * 100.0) / 100.0)
                 .estimatedEarning(earnings)
                 .status(DeliveryStatus.PENDING)
@@ -86,6 +89,14 @@ public class DeliveryService {
         return deliveryRequestRepository.findByStatus(DeliveryStatus.PENDING);
     }
 
+    public List<DeliveryRequest> getPendingRequests(String driverId) {
+        return deliveryRequestRepository.findByStatus(DeliveryStatus.PENDING)
+                .stream()
+                .filter(req -> req.getRejectedDriverIds() == null
+                        || !req.getRejectedDriverIds().contains(driverId))
+                .toList();
+    }
+
     @Transactional
     public DeliveryRequest acceptDelivery(String requestId, String driverId) {
         DeliveryRequest request = deliveryRequestRepository.findById(requestId)
@@ -106,12 +117,15 @@ public class DeliveryService {
 
         request.setStatus(DeliveryStatus.ACCEPTED);
         request.setDeliveryPartnerId(driverId);
+        request.setDeliveryPartnerName(driver.getName());
         request.setAssignedAt(Instant.now());
         DeliveryRequest savedRequest = deliveryRequestRepository.save(request);
 
-        // Update Order details
+        // Update Order details without downgrading READY_FOR_PICKUP
         order.setDeliveryPartnerId(driverId);
-        order.setStatus(OrderStatus.CONFIRMED);
+        if (order.getStatus() == OrderStatus.PLACED) {
+            order.setStatus(OrderStatus.CONFIRMED);
+        }
         order.setUpdatedAt(Instant.now());
         orderRepository.save(order);
 
@@ -138,19 +152,24 @@ public class DeliveryService {
         );
 
         // Broadcast websocket order update
-        socketIOService.broadcastOrderStatusUpdate(order.getId(), OrderStatus.CONFIRMED.name());
+        socketIOService.broadcastOrderStatusUpdate(order.getId(), order.getStatus().name());
 
         return savedRequest;
     }
 
     @Transactional
     public DeliveryRequest rejectDelivery(String requestId, String driverId) {
-        // Shared delivery request pool; we can just simulate rejection by flagging, 
-        // or for simplicity, we mark it REJECTED so this driver doesn't see it (local filter).
-        // For DB persistence simplicity, we can log it or let it remain PENDING so others see it.
         log.info("Driver {} rejected request {}", driverId, requestId);
         DeliveryRequest request = deliveryRequestRepository.findById(requestId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery request not found"));
+        List<String> rejected = request.getRejectedDriverIds() == null
+                ? new ArrayList<>()
+                : new ArrayList<>(request.getRejectedDriverIds());
+        if (!rejected.contains(driverId)) {
+            rejected.add(driverId);
+            request.setRejectedDriverIds(rejected);
+            return deliveryRequestRepository.save(request);
+        }
         return request;
     }
 
@@ -184,16 +203,14 @@ public class DeliveryService {
         }
         DeliveryRequest savedRequest = deliveryRequestRepository.save(request);
 
-        // Map DeliveryStatus to OrderStatus
+        // Map DeliveryStatus to OrderStatus without regressing store packing stages
         OrderStatus orderStatus;
-        if (status == DeliveryStatus.PICKED_UP) {
-            orderStatus = OrderStatus.PACKED;
-        } else if (status == DeliveryStatus.IN_TRANSIT) {
+        if (status == DeliveryStatus.PICKED_UP || status == DeliveryStatus.IN_TRANSIT) {
             orderStatus = OrderStatus.OUT_FOR_DELIVERY;
         } else if (status == DeliveryStatus.DELIVERED) {
             orderStatus = OrderStatus.DELIVERED;
         } else {
-            orderStatus = OrderStatus.CONFIRMED;
+            orderStatus = order.getStatus() != null ? order.getStatus() : OrderStatus.READY_FOR_PICKUP;
         }
 
         // Update Order in database

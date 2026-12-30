@@ -12,6 +12,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.util.List;
 
 @Data
 @NoArgsConstructor
@@ -35,9 +36,15 @@ public class DeliveryRequest {
     @GeoSpatialIndexed(type = GeoSpatialIndexType.GEO_2DSPHERE)
     private GeoJsonPoint deliveryLocation;
 
+    private Address pickupAddress;
+
     private Address deliveryAddress;
 
     private String customerName;
+
+    private String customerPhone;
+
+    private Integer itemCount;
 
     private Double estimatedDistance; // in km
 
@@ -47,6 +54,10 @@ public class DeliveryRequest {
 
     @Indexed
     private String deliveryPartnerId;
+
+    private String deliveryPartnerName;
+
+    private List<String> rejectedDriverIds;
 
     private Instant assignedAt;
 

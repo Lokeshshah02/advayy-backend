@@ -21,8 +21,12 @@ public class DeliveryResponse {
     private Double pickupLongitude;
     private Double deliveryLatitude;
     private Double deliveryLongitude;
+    private Address pickupAddress;
     private Address deliveryAddress;
     private String customerName;
+    private String customerPhone;
+    private String deliveryPartnerName;
+    private Integer itemCount;
     private Double estimatedDistance;
     private Double estimatedEarning;
     private String status;

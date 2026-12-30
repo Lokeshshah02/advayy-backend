@@ -30,7 +30,8 @@ public class DeliveryController {
     @GetMapping("/requests")
     public ResponseEntity<?> getPendingRequests() {
         try {
-            List<DeliveryRequest> requests = deliveryService.getPendingRequests();
+            User driver = authService.getCurrentUser();
+            List<DeliveryRequest> requests = deliveryService.getPendingRequests(driver.getId());
             List<DeliveryResponse> responses = requests.stream()
                     .map(this::mapToDeliveryResponse)
                     .collect(Collectors.toList());
@@ -100,8 +101,12 @@ public class DeliveryController {
                 .pickupLongitude(request.getPickupLocation().getX())
                 .deliveryLatitude(request.getDeliveryLocation().getY())
                 .deliveryLongitude(request.getDeliveryLocation().getX())
+                .pickupAddress(request.getPickupAddress())
                 .deliveryAddress(request.getDeliveryAddress())
                 .customerName(request.getCustomerName())
+                .customerPhone(request.getCustomerPhone())
+                .deliveryPartnerName(request.getDeliveryPartnerName())
+                .itemCount(request.getItemCount())
                 .estimatedDistance(request.getEstimatedDistance())
                 .estimatedEarning(request.getEstimatedEarning())
                 .status(request.getStatus().name())

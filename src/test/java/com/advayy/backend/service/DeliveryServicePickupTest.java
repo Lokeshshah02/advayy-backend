@@ -1,8 +1,11 @@
 package com.advayy.backend.service;
 
-import com.advayy.backend.model.Order;
 import com.advayy.backend.model.DeliveryRequest;
 import com.advayy.backend.model.DeliveryStatus;
+import com.advayy.backend.model.Order;
+import com.advayy.backend.model.OrderStatus;
+import com.advayy.backend.model.Store;
+import com.advayy.backend.model.User;
 import com.advayy.backend.repository.DeliveryRequestRepository;
 import com.advayy.backend.repository.OrderRepository;
 import com.advayy.backend.repository.UserRepository;
@@ -12,9 +15,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -94,5 +100,61 @@ class DeliveryServicePickupTest {
 
         verify(deliveryRequestRepository, never()).save(any(DeliveryRequest.class));
         verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
+    void filtersOutRejectedRequestsForSameDriverOnly() {
+        DeliveryRequest skipped = DeliveryRequest.builder()
+                .id("d1")
+                .status(DeliveryStatus.PENDING)
+                .rejectedDriverIds(List.of("driver-1"))
+                .build();
+        DeliveryRequest open = DeliveryRequest.builder()
+                .id("d2")
+                .status(DeliveryStatus.PENDING)
+                .build();
+        when(deliveryRequestRepository.findByStatus(DeliveryStatus.PENDING))
+                .thenReturn(List.of(skipped, open));
+
+        List<DeliveryRequest> forDriver1 = deliveryService.getPendingRequests("driver-1");
+        List<DeliveryRequest> forDriver2 = deliveryService.getPendingRequests("driver-2");
+
+        assertEquals(1, forDriver1.size());
+        assertEquals("d2", forDriver1.get(0).getId());
+        assertEquals(2, forDriver2.size());
+    }
+
+    @Test
+    void keepsReadyForPickupOnAcceptAndAdvancesOrderToOutForDeliveryOnPickup() {
+        DeliveryRequest request = DeliveryRequest.builder()
+                .id("d1")
+                .orderId("order-1")
+                .storeId("store-1")
+                .status(DeliveryStatus.PENDING)
+                .build();
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .userId("user-1")
+                .status(OrderStatus.READY_FOR_PICKUP)
+                .selfPickup(false)
+                .build();
+        User driver = User.builder().id("driver-1").name("Vikram").build();
+        Store store = Store.builder().id("store-1").managerId("manager-1").build();
+
+        when(deliveryRequestRepository.findById("d1")).thenReturn(Optional.of(request));
+        when(userRepository.findById("driver-1")).thenReturn(Optional.of(driver));
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(storeService.getStoreById("store-1")).thenReturn(store);
+        when(deliveryRequestRepository.save(any(DeliveryRequest.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        DeliveryRequest accepted = deliveryService.acceptDelivery("d1", "driver-1");
+        assertEquals(OrderStatus.READY_FOR_PICKUP, order.getStatus());
+        assertEquals("Vikram", accepted.getDeliveryPartnerName());
+        assertTrue("driver-1".equals(order.getDeliveryPartnerId()));
+
+        deliveryService.updateDeliveryStatus("d1", DeliveryStatus.PICKED_UP, "driver-1");
+        assertEquals(OrderStatus.OUT_FOR_DELIVERY, order.getStatus());
     }
 }
