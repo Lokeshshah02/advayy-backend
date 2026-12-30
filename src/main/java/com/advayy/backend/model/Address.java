@@ -10,10 +10,13 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class Address {
+    private String id;
+    private String label;
     private String line1;
     private String line2;
     private String city;
     private String state;
     private String country;
     private String pincode;
+    private String deliveryNote;
 }

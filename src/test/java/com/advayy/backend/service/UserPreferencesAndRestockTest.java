@@ -2,6 +2,7 @@ package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.ProductRequest;
 import com.advayy.backend.dto.response.UserPreferencesResponse;
+import com.advayy.backend.model.Address;
 import com.advayy.backend.model.NotificationType;
 import com.advayy.backend.model.Product;
 import com.advayy.backend.model.Store;
@@ -104,5 +105,30 @@ class UserPreferencesAndRestockTest {
                 any()
         );
         assertTrue(watcher.getWatchlistProductIds().isEmpty());
+    }
+
+    @Test
+    void savesAndDeletesLabeledAddressesWithDeliveryNotes() {
+        User user = User.builder().id("u1").build();
+        when(userRepository.findById("u1")).thenReturn(Optional.of(user));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Address address = Address.builder()
+                .label("Work")
+                .line1("MG Road 42")
+                .city("Bengaluru")
+                .state("Karnataka")
+                .pincode("560001")
+                .deliveryNote("Leave at reception")
+                .build();
+
+        List<Address> saved = userPreferencesService.saveAddress("u1", address);
+        assertEquals(1, saved.size());
+        assertEquals("Work", saved.get(0).getLabel());
+        assertEquals("India", saved.get(0).getCountry());
+        assertEquals("Leave at reception", saved.get(0).getDeliveryNote());
+
+        List<Address> afterDelete = userPreferencesService.deleteSavedAddress("u1", saved.get(0).getId());
+        assertTrue(afterDelete.isEmpty());
     }
 }

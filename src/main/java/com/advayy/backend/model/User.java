@@ -39,6 +39,8 @@ public class User {
 
     private Address address;
 
+    private List<Address> savedAddresses;
+
     private List<String> favoriteStoreIds;
 
     private List<String> watchlistProductIds;

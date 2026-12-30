@@ -2,12 +2,15 @@ package com.advayy.backend.controller;
 
 import com.advayy.backend.dto.response.ApiResponse;
 import com.advayy.backend.dto.response.UserPreferencesResponse;
+import com.advayy.backend.model.Address;
 import com.advayy.backend.model.User;
 import com.advayy.backend.service.AuthService;
 import com.advayy.backend.service.UserPreferencesService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/users")
@@ -69,6 +72,39 @@ public class UserPreferencesController {
             User currentUser = authService.getCurrentUser();
             UserPreferencesResponse prefs = userPreferencesService.removeWatchlistProduct(currentUser.getId(), productId);
             return ResponseEntity.ok(new ApiResponse(true, "Removed from restock watchlist!", prefs));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/addresses")
+    public ResponseEntity<?> getSavedAddresses() {
+        try {
+            User currentUser = authService.getCurrentUser();
+            List<Address> addresses = userPreferencesService.getSavedAddresses(currentUser.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Saved addresses loaded!", addresses));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/addresses")
+    public ResponseEntity<?> saveAddress(@RequestBody Address address) {
+        try {
+            User currentUser = authService.getCurrentUser();
+            List<Address> addresses = userPreferencesService.saveAddress(currentUser.getId(), address);
+            return ResponseEntity.ok(new ApiResponse(true, "Address saved successfully!", addresses));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/addresses/{addressId}")
+    public ResponseEntity<?> deleteSavedAddress(@PathVariable String addressId) {
+        try {
+            User currentUser = authService.getCurrentUser();
+            List<Address> addresses = userPreferencesService.deleteSavedAddress(currentUser.getId(), addressId);
+            return ResponseEntity.ok(new ApiResponse(true, "Address deleted!", addresses));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }
