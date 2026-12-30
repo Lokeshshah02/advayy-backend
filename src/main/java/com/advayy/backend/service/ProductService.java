@@ -1,5 +1,6 @@
 package com.advayy.backend.service;
 
+import com.advayy.backend.dto.request.BatchProductRequest;
 import com.advayy.backend.dto.request.ProductRequest;
 import com.advayy.backend.dto.response.ProductSearchResponse;
 import com.advayy.backend.model.Category;
@@ -126,6 +127,32 @@ public class ProductService {
                 .build();
 
         return productRepository.save(product);
+    }
+
+    public List<Product> createBatchProducts(BatchProductRequest request, String managerId) {
+        Store store = storeService.getStoreById(request.getStoreId());
+        if (!store.getManagerId().equals(managerId)) {
+            throw new SecurityException("Unauthorized: You do not manage this store.");
+        }
+        List<Product> toSave = new ArrayList<>();
+        for (ProductRequest item : request.getItems()) {
+            validateDiscountPrice(item.getPrice(), item.getDiscountPrice());
+            toSave.add(Product.builder()
+                    .storeId(request.getStoreId())
+                    .name(item.getName())
+                    .description(item.getDescription())
+                    .price(item.getPrice())
+                    .discountPrice(item.getDiscountPrice())
+                    .image(item.getImage())
+                    .categoryId(item.getCategoryId())
+                    .tags(item.getTags() != null ? item.getTags() : new ArrayList<>())
+                    .stock(item.getStock() != null ? item.getStock() : 10)
+                    .unitQuantity(item.getUnitQuantity() != null ? item.getUnitQuantity() : 1.0)
+                    .isAvailable(item.getIsAvailable() != null ? item.getIsAvailable() : true)
+                    .unit(item.getUnit() != null ? item.getUnit() : "piece")
+                    .build());
+        }
+        return productRepository.saveAll(toSave);
     }
 
     public Product updateProduct(String id, ProductRequest request, String managerId) {

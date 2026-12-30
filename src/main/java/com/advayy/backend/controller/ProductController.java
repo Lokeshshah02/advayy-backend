@@ -1,5 +1,6 @@
 package com.advayy.backend.controller;
 
+import com.advayy.backend.dto.request.BatchProductRequest;
 import com.advayy.backend.dto.request.ProductRequest;
 import com.advayy.backend.dto.response.ApiResponse;
 import com.advayy.backend.dto.response.ProductSearchResponse;
@@ -64,6 +65,18 @@ public class ProductController {
             User currentManager = authService.getCurrentUser();
             Product product = productService.createProduct(productRequest, currentManager.getId());
             return ResponseEntity.ok(new ApiResponse(true, "Product added successfully!", product));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/products/batch")
+    @PreAuthorize("hasRole('STORE_MANAGER')")
+    public ResponseEntity<?> createBatchProducts(@Valid @RequestBody BatchProductRequest batchRequest) {
+        try {
+            User currentManager = authService.getCurrentUser();
+            List<Product> products = productService.createBatchProducts(batchRequest, currentManager.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Starter catalog products added!", products));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }

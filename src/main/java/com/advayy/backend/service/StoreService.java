@@ -4,6 +4,7 @@ import com.advayy.backend.dto.request.StoreRequest;
 import com.advayy.backend.dto.response.ManagerAnalyticsResponse;
 import com.advayy.backend.model.Address;
 import com.advayy.backend.model.Order;
+import com.advayy.backend.model.OrderItem;
 import com.advayy.backend.model.OrderStatus;
 import com.advayy.backend.model.Product;
 import com.advayy.backend.model.Store;
@@ -21,6 +22,8 @@ import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -153,6 +156,10 @@ public class StoreService {
     }
 
     public ManagerAnalyticsResponse getManagerAnalytics(String managerId) {
+        return getManagerAnalytics(managerId, 0);
+    }
+
+    public ManagerAnalyticsResponse getManagerAnalytics(String managerId, int days) {
         List<Store> stores = storeRepository.findAllByManagerId(managerId);
         if (stores.isEmpty()) {
             return ManagerAnalyticsResponse.builder()
@@ -165,15 +172,19 @@ public class StoreService {
                     .completedOrders(0)
                     .totalRevenue(0.0)
                     .stores(List.of())
+                    .topProducts(List.of())
                     .build();
         }
 
+        Instant cutoff = days > 0 ? Instant.now().minus(Duration.ofDays(days)) : null;
         List<String> storeIds = stores.stream().map(Store::getId).toList();
         Map<String, List<Product>> productsByStore = productRepository.findByStoreIdIn(storeIds)
                 .stream()
                 .collect(Collectors.groupingBy(Product::getStoreId));
         Map<String, List<Order>> ordersByStore = orderRepository.findByStoreIdIn(storeIds)
                 .stream()
+                .filter(order -> cutoff == null
+                        || (order.getCreatedAt() != null && !order.getCreatedAt().isBefore(cutoff)))
                 .collect(Collectors.groupingBy(Order::getStoreId));
 
         int openStores = 0;
@@ -242,6 +253,46 @@ public class StoreService {
                     .build());
         }
 
+        Map<String, ManagerAnalyticsResponse.TopProductItem> topProductMap = new LinkedHashMap<>();
+        for (List<Order> storeOrderList : ordersByStore.values()) {
+            for (Order order : storeOrderList) {
+                if (order.getStatus() == OrderStatus.CANCELLED || order.getItems() == null) {
+                    continue;
+                }
+                for (OrderItem item : order.getItems()) {
+                    if (item.getProductId() == null) {
+                        continue;
+                    }
+                    ManagerAnalyticsResponse.TopProductItem existing = topProductMap.get(item.getProductId());
+                    int qty = item.getQuantity() != null ? item.getQuantity() : 0;
+                    double lineTotal = item.getTotal() != null ? item.getTotal() : 0.0;
+                    if (existing == null) {
+                        topProductMap.put(
+                                item.getProductId(),
+                                ManagerAnalyticsResponse.TopProductItem.builder()
+                                        .productId(item.getProductId())
+                                        .productName(item.getProductName())
+                                        .unitsSold(qty)
+                                        .revenue(Math.round(lineTotal * 100.0) / 100.0)
+                                        .build()
+                        );
+                    } else {
+                        existing.setUnitsSold(existing.getUnitsSold() + qty);
+                        existing.setRevenue(
+                                Math.round((existing.getRevenue() + lineTotal) * 100.0) / 100.0
+                        );
+                    }
+                }
+            }
+        }
+        List<ManagerAnalyticsResponse.TopProductItem> topProducts = topProductMap.values().stream()
+                .sorted(Comparator.comparingInt(ManagerAnalyticsResponse.TopProductItem::getUnitsSold)
+                        .reversed()
+                        .thenComparing(Comparator.comparingDouble(
+                                ManagerAnalyticsResponse.TopProductItem::getRevenue).reversed()))
+                .limit(5)
+                .toList();
+
         return ManagerAnalyticsResponse.builder()
                 .totalStores(stores.size())
                 .openStores(openStores)
@@ -252,6 +303,7 @@ public class StoreService {
                 .completedOrders(completedOrders)
                 .totalRevenue(Math.round(totalRevenue * 100.0) / 100.0)
                 .stores(storeItems)
+                .topProducts(topProducts)
                 .build();
     }
 

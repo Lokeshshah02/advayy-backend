@@ -135,10 +135,11 @@ public class StoreController {
 
     @GetMapping("/manager/analytics")
     @PreAuthorize("hasRole('STORE_MANAGER')")
-    public ResponseEntity<?> getManagerAnalytics() {
+    public ResponseEntity<?> getManagerAnalytics(
+            @RequestParam(defaultValue = "0") int days) {
         try {
             User currentManager = authService.getCurrentUser();
-            ManagerAnalyticsResponse analytics = storeService.getManagerAnalytics(currentManager.getId());
+            ManagerAnalyticsResponse analytics = storeService.getManagerAnalytics(currentManager.getId(), days);
             return ResponseEntity.ok(new ApiResponse(true, "Manager analytics loaded!", analytics));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));

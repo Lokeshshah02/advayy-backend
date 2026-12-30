@@ -3,6 +3,7 @@ package com.advayy.backend.service;
 import com.advayy.backend.dto.request.StoreRequest;
 import com.advayy.backend.dto.response.ManagerAnalyticsResponse;
 import com.advayy.backend.model.Order;
+import com.advayy.backend.model.OrderItem;
 import com.advayy.backend.model.OrderStatus;
 import com.advayy.backend.model.Product;
 import com.advayy.backend.model.Store;
@@ -15,6 +16,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -151,5 +154,42 @@ class StoreServiceTest {
         Store resumed = storeService.pauseStore("s1", 0, "manager-1");
         assertNull(resumed.getPausedUntil());
         assertTrue(storeService.isStoreEffectivelyOpen(resumed));
+    }
+
+    @Test
+    void filtersAnalyticsByTimeframeAndRanksTopProducts() {
+        Store openStore = Store.builder().id("s1").name("Store One").isOpen(true).build();
+        when(storeRepository.findAllByManagerId("manager-1")).thenReturn(List.of(openStore));
+        when(productRepository.findByStoreIdIn(List.of("s1"))).thenReturn(List.of());
+        Instant now = Instant.now();
+        Order recent = Order.builder()
+                .id("o-new")
+                .storeId("s1")
+                .status(OrderStatus.DELIVERED)
+                .total(180.0)
+                .createdAt(now.minus(Duration.ofDays(2)))
+                .items(List.of(
+                        OrderItem.builder().productId("p1").productName("Milk").quantity(3).total(180.0).build()
+                ))
+                .build();
+        Order old = Order.builder()
+                .id("o-old")
+                .storeId("s1")
+                .status(OrderStatus.DELIVERED)
+                .total(500.0)
+                .createdAt(now.minus(Duration.ofDays(14)))
+                .items(List.of(
+                        OrderItem.builder().productId("p2").productName("Rice").quantity(5).total(500.0).build()
+                ))
+                .build();
+        when(orderRepository.findByStoreIdIn(List.of("s1"))).thenReturn(List.of(recent, old));
+
+        ManagerAnalyticsResponse last7Days = storeService.getManagerAnalytics("manager-1", 7);
+
+        assertEquals(1, last7Days.getTotalOrders());
+        assertEquals(180.0, last7Days.getTotalRevenue());
+        assertEquals(1, last7Days.getTopProducts().size());
+        assertEquals("Milk", last7Days.getTopProducts().get(0).getProductName());
+        assertEquals(3, last7Days.getTopProducts().get(0).getUnitsSold());
     }
 }

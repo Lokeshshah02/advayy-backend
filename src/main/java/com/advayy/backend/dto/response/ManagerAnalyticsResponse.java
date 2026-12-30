@@ -23,6 +23,18 @@ public class ManagerAnalyticsResponse {
     private int completedOrders;
     private double totalRevenue;
     private List<StoreAnalyticsItem> stores;
+    private List<TopProductItem> topProducts;
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class TopProductItem {
+        private String productId;
+        private String productName;
+        private int unitsSold;
+        private double revenue;
+    }
 
     @Data
     @NoArgsConstructor
