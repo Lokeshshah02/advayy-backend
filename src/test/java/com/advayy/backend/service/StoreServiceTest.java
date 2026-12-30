@@ -16,10 +16,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -132,5 +136,20 @@ class StoreServiceTest {
         assertEquals(400.0, analytics.getTotalRevenue());
         assertEquals(2, analytics.getStores().size());
         assertEquals(400.0, analytics.getStores().get(0).getRevenue());
+    }
+
+    @Test
+    void pausesAndResumesStoreForTemporaryBreak() {
+        Store openStore = Store.builder().id("s1").managerId("manager-1").isOpen(true).build();
+        when(storeRepository.findById("s1")).thenReturn(Optional.of(openStore));
+        when(storeRepository.save(any(Store.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Store paused = storeService.pauseStore("s1", 30, "manager-1");
+        assertNotNull(paused.getPausedUntil());
+        assertFalse(storeService.isStoreEffectivelyOpen(paused));
+
+        Store resumed = storeService.pauseStore("s1", 0, "manager-1");
+        assertNull(resumed.getPausedUntil());
+        assertTrue(storeService.isStoreEffectivelyOpen(resumed));
     }
 }

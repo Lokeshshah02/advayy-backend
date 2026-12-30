@@ -91,6 +91,20 @@ public class StoreController {
         }
     }
 
+    @PatchMapping("/{id}/pause")
+    @PreAuthorize("hasRole('STORE_MANAGER')")
+    public ResponseEntity<?> pauseStore(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "30") int minutes) {
+        try {
+            User currentManager = authService.getCurrentUser();
+            Store store = storeService.pauseStore(id, minutes, currentManager.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Store break status updated!", store));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
     @GetMapping("/manager")
     @PreAuthorize("hasRole('STORE_MANAGER')")
     public ResponseEntity<?> getManagerStore() {

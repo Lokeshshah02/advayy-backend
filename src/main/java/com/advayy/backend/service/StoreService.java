@@ -18,6 +18,8 @@ import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -124,7 +126,30 @@ public class StoreService {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
         store.setIsOpen(!Boolean.TRUE.equals(store.getIsOpen()));
+        if (Boolean.TRUE.equals(store.getIsOpen())) {
+            store.setPausedUntil(null);
+        }
         return storeRepository.save(store);
+    }
+
+    public Store pauseStore(String id, int minutes, String managerId) {
+        Store store = getStoreById(id);
+        if (!store.getManagerId().equals(managerId)) {
+            throw new SecurityException("Unauthorized: You do not manage this store.");
+        }
+        if (minutes <= 0) {
+            store.setPausedUntil(null);
+        } else {
+            store.setPausedUntil(Instant.now().plus(Duration.ofMinutes(minutes)));
+        }
+        return storeRepository.save(store);
+    }
+
+    public boolean isStoreEffectivelyOpen(Store store) {
+        if (!Boolean.TRUE.equals(store.getIsOpen())) {
+            return false;
+        }
+        return store.getPausedUntil() == null || !store.getPausedUntil().isAfter(Instant.now());
     }
 
     public ManagerAnalyticsResponse getManagerAnalytics(String managerId) {
@@ -161,7 +186,9 @@ public class StoreService {
 
         List<ManagerAnalyticsResponse.StoreAnalyticsItem> storeItems = new ArrayList<>();
         for (Store store : stores) {
-            boolean isOpen = Boolean.TRUE.equals(store.getIsOpen());
+            boolean isPaused = store.getPausedUntil() != null
+                    && store.getPausedUntil().isAfter(Instant.now());
+            boolean isOpen = isStoreEffectivelyOpen(store);
             if (isOpen) {
                 openStores++;
             }
@@ -205,6 +232,7 @@ public class StoreService {
                     .images(images != null ? images : List.of())
                     .address(store.getAddress())
                     .isOpen(isOpen)
+                    .pausedUntil(isPaused ? store.getPausedUntil() : null)
                     .rating(store.getRating())
                     .productCount(storeProducts.size())
                     .lowStockCount(storeLowStock)

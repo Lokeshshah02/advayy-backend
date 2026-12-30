@@ -11,6 +11,7 @@ import org.springframework.data.mongodb.core.index.GeoSpatialIndexed;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
+import java.time.Instant;
 import java.util.List;
 
 @Data
@@ -43,6 +44,8 @@ public class Store {
     private Double rating;
 
     private Boolean isOpen;
+
+    private Instant pausedUntil;
 
     private String openingTime;
 

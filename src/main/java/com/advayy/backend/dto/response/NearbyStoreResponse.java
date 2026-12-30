@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.util.List;
 
 @Data
@@ -25,6 +26,7 @@ public class NearbyStoreResponse {
     private Double longitude;
     private Double rating;
     private Boolean isOpen;
+    private Instant pausedUntil;
     private String openingTime;
     private String closingTime;
     private Double deliveryRadius;
@@ -34,6 +36,9 @@ public class NearbyStoreResponse {
         if (images == null || images.isEmpty()) {
             images = store.getImage() == null ? List.of() : List.of(store.getImage());
         }
+
+        boolean paused = store.getPausedUntil() != null && store.getPausedUntil().isAfter(Instant.now());
+        boolean effectivelyOpen = Boolean.TRUE.equals(store.getIsOpen()) && !paused;
 
         return NearbyStoreResponse.builder()
                 .id(store.getId())
@@ -46,7 +51,8 @@ public class NearbyStoreResponse {
                 .latitude(store.getLocation().getY())
                 .longitude(store.getLocation().getX())
                 .rating(store.getRating())
-                .isOpen(store.getIsOpen())
+                .isOpen(effectivelyOpen)
+                .pausedUntil(paused ? store.getPausedUntil() : null)
                 .openingTime(store.getOpeningTime())
                 .closingTime(store.getClosingTime())
                 .deliveryRadius(store.getDeliveryRadius())

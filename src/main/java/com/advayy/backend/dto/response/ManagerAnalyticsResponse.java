@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.Instant;
 import java.util.List;
 
 @Data
@@ -35,6 +36,7 @@ public class ManagerAnalyticsResponse {
         private List<String> images;
         private Address address;
         private Boolean isOpen;
+        private Instant pausedUntil;
         private Double rating;
         private int productCount;
         private int lowStockCount;
