@@ -3,15 +3,19 @@ package com.advayy.backend.service;
 import com.advayy.backend.dto.request.ProductRequest;
 import com.advayy.backend.dto.response.ProductSearchResponse;
 import com.advayy.backend.model.Category;
+import com.advayy.backend.model.NotificationType;
 import com.advayy.backend.model.Product;
 import com.advayy.backend.model.Store;
+import com.advayy.backend.model.User;
 import com.advayy.backend.repository.CategoryRepository;
 import com.advayy.backend.repository.ProductRepository;
+import com.advayy.backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -27,6 +31,12 @@ public class ProductService {
 
     @Autowired
     private StoreService storeService;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
+
+    @Autowired(required = false)
+    private NotificationService notificationService;
 
     public List<Product> getProductsByStoreId(String storeId) {
         return productRepository.findByStoreId(storeId);
@@ -127,6 +137,7 @@ public class ProductService {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
         validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
+        boolean wasOrderable = isOrderable(product);
 
         product.setName(request.getName());
         product.setDescription(request.getDescription());
@@ -152,7 +163,9 @@ public class ProductService {
             product.setUnit(request.getUnit());
         }
 
-        return productRepository.save(product);
+        Product saved = productRepository.save(product);
+        notifyRestockWatchersIfNeeded(wasOrderable, saved);
+        return saved;
     }
 
     public void deleteProduct(String id, String managerId) {
@@ -163,7 +176,6 @@ public class ProductService {
         if (!store.getManagerId().equals(managerId)) {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
-        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
 
         productRepository.delete(product);
     }
@@ -176,10 +188,46 @@ public class ProductService {
         if (!store.getManagerId().equals(managerId)) {
             throw new SecurityException("Unauthorized: You do not manage this store.");
         }
-        validateDiscountPrice(request.getPrice(), request.getDiscountPrice());
 
-        product.setIsAvailable(!product.getIsAvailable());
-        return productRepository.save(product);
+        boolean wasOrderable = isOrderable(product);
+        product.setIsAvailable(!Boolean.TRUE.equals(product.getIsAvailable()));
+        Product saved = productRepository.save(product);
+        notifyRestockWatchersIfNeeded(wasOrderable, saved);
+        return saved;
+    }
+
+    private boolean isOrderable(Product product) {
+        return Boolean.TRUE.equals(product.getIsAvailable())
+                && product.getStock() != null
+                && product.getStock() > 0;
+    }
+
+    private void notifyRestockWatchersIfNeeded(boolean wasOrderable, Product saved) {
+        if (wasOrderable || !isOrderable(saved) || userRepository == null || notificationService == null) {
+            return;
+        }
+        List<User> watchers = userRepository.findByWatchlistProductIdsContaining(saved.getId());
+        if (watchers == null || watchers.isEmpty()) {
+            return;
+        }
+        for (User watcher : watchers) {
+            Map<String, Object> data = new HashMap<>();
+            data.put("productId", saved.getId());
+            data.put("storeId", saved.getStoreId());
+            notificationService.sendNotification(
+                    watcher.getId(),
+                    NotificationType.PRODUCT_RESTOCKED,
+                    "Back in stock!",
+                    saved.getName() + " is back in stock.",
+                    data
+            );
+            List<String> updatedWatchlist = watcher.getWatchlistProductIds() == null
+                    ? new ArrayList<>()
+                    : new ArrayList<>(watcher.getWatchlistProductIds());
+            updatedWatchlist.remove(saved.getId());
+            watcher.setWatchlistProductIds(updatedWatchlist);
+            userRepository.save(watcher);
+        }
     }
 
     // Category Methods
