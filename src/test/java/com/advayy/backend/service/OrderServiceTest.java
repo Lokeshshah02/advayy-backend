@@ -14,6 +14,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import java.util.List;
 import java.util.Optional;
 
@@ -66,6 +67,9 @@ class OrderServiceTest {
         assertEquals(0.0, order.getDeliveryFee());
         assertEquals(200.0, order.getTotal());
         assertNull(order.getDeliveryAddress());
+        assertTrue(order.getPickupCode() != null && order.getPickupCode().matches("\\d{4}"));
+        assertEquals(12.9716, order.getStoreLatitude());
+        assertEquals(77.5946, order.getStoreLongitude());
         assertEquals(4, product.getStock());
         verify(deliveryService, never()).createDeliveryRequest(any());
     }
@@ -89,6 +93,7 @@ class OrderServiceTest {
         Order order = orderService.placeOrder(request, "user-1");
 
         assertFalse(order.isSelfPickup());
+        assertNull(order.getPickupCode());
         assertEquals(30.0, order.getDeliveryFee());
         assertEquals(230.0, order.getTotal());
         assertEquals("1 Main Street", order.getDeliveryAddress().getLine1());
@@ -176,6 +181,7 @@ class OrderServiceTest {
                 .id("store-1")
                 .name("Market")
                 .managerId("manager-1")
+                .location(new GeoJsonPoint(77.5946, 12.9716))
                 .build();
     }
 

@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -16,6 +17,8 @@ import java.util.Map;
 
 @Service
 public class OrderService {
+
+    private static final SecureRandom PICKUP_CODE_RANDOM = new SecureRandom();
 
     @Autowired
     private OrderRepository orderRepository;
@@ -81,6 +84,11 @@ public class OrderService {
         // Standard flat ₹30 delivery fee, or dynamically set
         double deliveryFee = selfPickup ? 0.0 : 30.00;
         double grandTotal = subtotal + deliveryFee;
+        String pickupCode = selfPickup
+                ? String.format("%04d", 1000 + PICKUP_CODE_RANDOM.nextInt(9000))
+                : null;
+        Double storeLatitude = store.getLocation() != null ? store.getLocation().getY() : null;
+        Double storeLongitude = store.getLocation() != null ? store.getLocation().getX() : null;
 
         Order order = Order.builder()
                 .userId(userId)
@@ -92,6 +100,9 @@ public class OrderService {
                 .total(grandTotal)
                 .status(OrderStatus.PLACED)
                 .selfPickup(selfPickup)
+                .pickupCode(pickupCode)
+                .storeLatitude(storeLatitude)
+                .storeLongitude(storeLongitude)
                 .deliveryAddress(request.getDeliveryAddress())
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())

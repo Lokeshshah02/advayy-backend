@@ -42,6 +42,12 @@ public class Order {
 
     private boolean selfPickup;
 
+    private String pickupCode;
+
+    private Double storeLatitude;
+
+    private Double storeLongitude;
+
     @Indexed
     private String deliveryPartnerId;
 
