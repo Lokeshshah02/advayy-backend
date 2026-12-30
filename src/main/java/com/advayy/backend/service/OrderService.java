@@ -87,6 +87,9 @@ public class OrderService {
         String pickupCode = selfPickup
                 ? String.format("%04d", 1000 + PICKUP_CODE_RANDOM.nextInt(9000))
                 : null;
+        String deliveryCode = !selfPickup
+                ? String.format("%04d", 1000 + PICKUP_CODE_RANDOM.nextInt(9000))
+                : null;
         Double storeLatitude = store.getLocation() != null ? store.getLocation().getY() : null;
         Double storeLongitude = store.getLocation() != null ? store.getLocation().getX() : null;
 
@@ -101,6 +104,7 @@ public class OrderService {
                 .status(OrderStatus.PLACED)
                 .selfPickup(selfPickup)
                 .pickupCode(pickupCode)
+                .deliveryCode(deliveryCode)
                 .storeLatitude(storeLatitude)
                 .storeLongitude(storeLongitude)
                 .deliveryAddress(request.getDeliveryAddress())

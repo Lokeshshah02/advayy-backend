@@ -68,6 +68,7 @@ class OrderServiceTest {
         assertEquals(200.0, order.getTotal());
         assertNull(order.getDeliveryAddress());
         assertTrue(order.getPickupCode() != null && order.getPickupCode().matches("\\d{4}"));
+        assertNull(order.getDeliveryCode());
         assertEquals(12.9716, order.getStoreLatitude());
         assertEquals(77.5946, order.getStoreLongitude());
         assertEquals(4, product.getStock());
@@ -94,6 +95,7 @@ class OrderServiceTest {
 
         assertFalse(order.isSelfPickup());
         assertNull(order.getPickupCode());
+        assertTrue(order.getDeliveryCode() != null && order.getDeliveryCode().matches("\\d{4}"));
         assertEquals(30.0, order.getDeliveryFee());
         assertEquals(230.0, order.getTotal());
         assertEquals("1 Main Street", order.getDeliveryAddress().getLine1());

@@ -44,12 +44,16 @@ public class Order {
 
     private String pickupCode;
 
+    private String deliveryCode;
+
     private Double storeLatitude;
 
     private Double storeLongitude;
 
     @Indexed
     private String deliveryPartnerId;
+
+    private String deliveryPartnerName;
 
     private Address deliveryAddress;
 

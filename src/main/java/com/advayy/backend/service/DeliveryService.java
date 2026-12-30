@@ -123,6 +123,7 @@ public class DeliveryService {
 
         // Update Order details without downgrading READY_FOR_PICKUP
         order.setDeliveryPartnerId(driverId);
+        order.setDeliveryPartnerName(driver.getName());
         if (order.getStatus() == OrderStatus.PLACED) {
             order.setStatus(OrderStatus.CONFIRMED);
         }
@@ -184,6 +185,16 @@ public class DeliveryService {
 
     @Transactional
     public DeliveryRequest updateDeliveryStatus(String requestId, DeliveryStatus status, String driverId) {
+        return updateDeliveryStatus(requestId, status, driverId, null);
+    }
+
+    @Transactional
+    public DeliveryRequest updateDeliveryStatus(
+            String requestId,
+            DeliveryStatus status,
+            String driverId,
+            String deliveryCode
+    ) {
         DeliveryRequest request = deliveryRequestRepository.findById(requestId)
                 .orElseThrow(() -> new IllegalArgumentException("Delivery request not found"));
 
@@ -195,6 +206,15 @@ public class DeliveryService {
                 .orElseThrow(() -> new IllegalArgumentException("Order not found"));
         if (order.isSelfPickup()) {
             throw new IllegalStateException("Pickup orders cannot be managed by a delivery partner.");
+        }
+
+        if (status == DeliveryStatus.DELIVERED
+                && order.getDeliveryCode() != null
+                && !order.getDeliveryCode().isBlank()
+                && deliveryCode != null
+                && !deliveryCode.isBlank()
+                && !order.getDeliveryCode().equals(deliveryCode.trim())) {
+            throw new IllegalArgumentException("Invalid delivery confirmation PIN.");
         }
 
         request.setStatus(status);

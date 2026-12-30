@@ -81,10 +81,11 @@ public class DeliveryController {
     @PatchMapping("/{id}/status")
     public ResponseEntity<?> updateDeliveryStatus(
             @PathVariable String id,
-            @RequestParam DeliveryStatus status) {
+            @RequestParam DeliveryStatus status,
+            @RequestParam(required = false) String deliveryCode) {
         try {
             User driver = authService.getCurrentUser();
-            DeliveryRequest request = deliveryService.updateDeliveryStatus(id, status, driver.getId());
+            DeliveryRequest request = deliveryService.updateDeliveryStatus(id, status, driver.getId(), deliveryCode);
             return ResponseEntity.ok(new ApiResponse(true, "Delivery status updated!", mapToDeliveryResponse(request)));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));

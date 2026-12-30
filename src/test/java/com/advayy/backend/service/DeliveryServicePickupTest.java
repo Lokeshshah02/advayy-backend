@@ -152,9 +152,18 @@ class DeliveryServicePickupTest {
         DeliveryRequest accepted = deliveryService.acceptDelivery("d1", "driver-1");
         assertEquals(OrderStatus.READY_FOR_PICKUP, order.getStatus());
         assertEquals("Vikram", accepted.getDeliveryPartnerName());
+        assertEquals("Vikram", order.getDeliveryPartnerName());
         assertTrue("driver-1".equals(order.getDeliveryPartnerId()));
 
         deliveryService.updateDeliveryStatus("d1", DeliveryStatus.PICKED_UP, "driver-1");
         assertEquals(OrderStatus.OUT_FOR_DELIVERY, order.getStatus());
+
+        order.setDeliveryCode("5678");
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> deliveryService.updateDeliveryStatus("d1", DeliveryStatus.DELIVERED, "driver-1", "9999")
+        );
+        deliveryService.updateDeliveryStatus("d1", DeliveryStatus.DELIVERED, "driver-1", "5678");
+        assertEquals(OrderStatus.DELIVERED, order.getStatus());
     }
 }
