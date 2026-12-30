@@ -20,6 +20,7 @@ public class NearbyStoreResponse {
     private String image;
     private List<String> images;
     private Address address;
+    private List<String> categories;
     private Double latitude;
     private Double longitude;
     private Double rating;
@@ -41,6 +42,7 @@ public class NearbyStoreResponse {
                 .image(store.getImage())
                 .images(images)
                 .address(store.getAddress())
+                .categories(store.getCategories() == null ? List.of() : store.getCategories())
                 .latitude(store.getLocation().getY())
                 .longitude(store.getLocation().getX())
                 .rating(store.getRating())

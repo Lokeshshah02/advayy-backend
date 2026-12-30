@@ -16,12 +16,14 @@ class NearbyStoreResponseTest {
         Store store = Store.builder()
                 .id("store-1")
                 .image(image)
+                .categories(List.of("cat-1", "cat-2"))
                 .location(new GeoJsonPoint(77.6, 12.9))
                 .build();
 
         NearbyStoreResponse response = NearbyStoreResponse.from(store);
 
         assertEquals(List.of(image), response.getImages());
+        assertEquals(List.of("cat-1", "cat-2"), response.getCategories());
         assertEquals(12.9, response.getLatitude());
         assertEquals(77.6, response.getLongitude());
     }
