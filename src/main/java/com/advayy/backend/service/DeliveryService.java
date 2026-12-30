@@ -273,6 +273,62 @@ public class DeliveryService {
         return savedRequest;
     }
 
+    public void sendDeliveryAlert(String requestId, String alertType, String driverId) {
+        DeliveryRequest request = deliveryRequestRepository.findById(requestId)
+                .orElseThrow(() -> new IllegalArgumentException("Delivery request not found"));
+
+        if (!driverId.equals(request.getDeliveryPartnerId())) {
+            throw new SecurityException("Unauthorized: You are not assigned to this delivery.");
+        }
+
+        Order order = orderRepository.findById(request.getOrderId())
+                .orElseThrow(() -> new IllegalArgumentException("Order not found"));
+        Store store = storeService.getStoreById(order.getStoreId());
+        String driverLabel = request.getDeliveryPartnerName() != null
+                ? request.getDeliveryPartnerName()
+                : "Your delivery partner";
+        String shortOrder = order.getId() != null && order.getId().length() > 6
+                ? order.getId().substring(order.getId().length() - 6)
+                : String.valueOf(order.getId());
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("orderId", order.getId());
+        data.put("deliveryId", request.getId());
+        data.put("alertType", alertType);
+
+        if ("ARRIVED_AT_STORE".equalsIgnoreCase(alertType)) {
+            notificationService.sendNotification(
+                    store.getManagerId(),
+                    NotificationType.DELIVERY_ALERT,
+                    "Partner at Store",
+                    driverLabel + " arrived at " + store.getName() + " for order #" + shortOrder,
+                    data
+            );
+            return;
+        }
+        if ("DELAYED".equalsIgnoreCase(alertType)) {
+            notificationService.sendNotification(
+                    order.getUserId(),
+                    NotificationType.DELIVERY_ALERT,
+                    "Delivery Delayed (~10 mins)",
+                    driverLabel + " hit traffic and expects a short delay of ~10 minutes.",
+                    data
+            );
+            return;
+        }
+        if ("AT_CUSTOMER_GATE".equalsIgnoreCase(alertType)) {
+            notificationService.sendNotification(
+                    order.getUserId(),
+                    NotificationType.DELIVERY_ALERT,
+                    "Partner at Your Gate",
+                    driverLabel + " has arrived at your delivery location for order #" + shortOrder,
+                    data
+            );
+            return;
+        }
+        throw new IllegalArgumentException("Unsupported delivery alert type: " + alertType);
+    }
+
     // Helper: Haversine distance calculator
     private double calculateDistance(double lat1, double lon1, double lat2, double lon2) {
         double earthRadius = 6371; // km

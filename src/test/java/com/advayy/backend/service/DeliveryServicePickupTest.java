@@ -2,6 +2,7 @@ package com.advayy.backend.service;
 
 import com.advayy.backend.model.DeliveryRequest;
 import com.advayy.backend.model.DeliveryStatus;
+import com.advayy.backend.model.NotificationType;
 import com.advayy.backend.model.Order;
 import com.advayy.backend.model.OrderStatus;
 import com.advayy.backend.model.Store;
@@ -22,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -165,5 +167,48 @@ class DeliveryServicePickupTest {
         );
         deliveryService.updateDeliveryStatus("d1", DeliveryStatus.DELIVERED, "driver-1", "5678");
         assertEquals(OrderStatus.DELIVERED, order.getStatus());
+    }
+
+    @Test
+    void routesArrivalAndGateAlertsToStoreManagerAndCustomer() {
+        DeliveryRequest request = DeliveryRequest.builder()
+                .id("d1")
+                .orderId("order-1")
+                .storeId("store-1")
+                .deliveryPartnerId("driver-1")
+                .deliveryPartnerName("Vikram")
+                .status(DeliveryStatus.ACCEPTED)
+                .build();
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .userId("user-1")
+                .build();
+        Store store = Store.builder()
+                .id("store-1")
+                .name("Fresh Mart")
+                .managerId("manager-1")
+                .build();
+        when(deliveryRequestRepository.findById("d1")).thenReturn(Optional.of(request));
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(storeService.getStoreById("store-1")).thenReturn(store);
+
+        deliveryService.sendDeliveryAlert("d1", "ARRIVED_AT_STORE", "driver-1");
+        verify(notificationService).sendNotification(
+                eq("manager-1"),
+                eq(NotificationType.DELIVERY_ALERT),
+                eq("Partner at Store"),
+                any(),
+                any()
+        );
+
+        deliveryService.sendDeliveryAlert("d1", "AT_CUSTOMER_GATE", "driver-1");
+        verify(notificationService).sendNotification(
+                eq("user-1"),
+                eq(NotificationType.DELIVERY_ALERT),
+                eq("Partner at Your Gate"),
+                any(),
+                any()
+        );
     }
 }

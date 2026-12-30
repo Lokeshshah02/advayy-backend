@@ -92,6 +92,19 @@ public class DeliveryController {
         }
     }
 
+    @PostMapping("/{id}/alert")
+    public ResponseEntity<?> sendDeliveryAlert(
+            @PathVariable String id,
+            @RequestParam String alertType) {
+        try {
+            User driver = authService.getCurrentUser();
+            deliveryService.sendDeliveryAlert(id, alertType, driver.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Delivery alert sent!"));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
     private DeliveryResponse mapToDeliveryResponse(DeliveryRequest request) {
         return DeliveryResponse.builder()
                 .id(request.getId())
