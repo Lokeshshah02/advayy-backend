@@ -1,6 +1,7 @@
 package com.advayy.backend.controller;
 
 import com.advayy.backend.dto.response.ApiResponse;
+import com.advayy.backend.dto.response.DeliveryHistoryResponse;
 import com.advayy.backend.dto.response.DeliveryResponse;
 import com.advayy.backend.model.DeliveryRequest;
 import com.advayy.backend.model.DeliveryStatus;
@@ -100,6 +101,31 @@ public class DeliveryController {
             User driver = authService.getCurrentUser();
             deliveryService.sendDeliveryAlert(id, alertType, driver.getId());
             return ResponseEntity.ok(new ApiResponse(true, "Delivery alert sent!"));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/history")
+    public ResponseEntity<?> getDeliveryHistory(@RequestParam(defaultValue = "0") int days) {
+        try {
+            User driver = authService.getCurrentUser();
+            List<DeliveryResponse> trips = deliveryService.getDeliveryHistory(driver.getId(), days)
+                    .stream()
+                    .map(this::mapToDeliveryResponse)
+                    .collect(Collectors.toList());
+
+            double totalEarnings = trips.stream().mapToDouble(DeliveryResponse::getEstimatedEarning).sum();
+            double totalDistanceKm = trips.stream().mapToDouble(DeliveryResponse::getEstimatedDistance).sum();
+
+            DeliveryHistoryResponse history = DeliveryHistoryResponse.builder()
+                    .totalDeliveries(trips.size())
+                    .totalEarnings(Math.round(totalEarnings * 100.0) / 100.0)
+                    .totalDistanceKm(Math.round(totalDistanceKm * 100.0) / 100.0)
+                    .trips(trips)
+                    .build();
+
+            return ResponseEntity.ok(new ApiResponse(true, "Delivery history loaded!", history));
         } catch (Exception ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }

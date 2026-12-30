@@ -16,6 +16,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 
@@ -210,5 +212,41 @@ class DeliveryServicePickupTest {
                 any(),
                 any()
         );
+    }
+
+    @Test
+    void filtersDeliveryHistoryByDeliveredStatusAndWindowDays() {
+        Instant now = Instant.now();
+        DeliveryRequest todayTrip = DeliveryRequest.builder()
+                .id("d1")
+                .deliveryPartnerId("driver-1")
+                .status(DeliveryStatus.DELIVERED)
+                .estimatedEarning(50.0)
+                .estimatedDistance(3.0)
+                .deliveredAt(now.minus(2, ChronoUnit.HOURS))
+                .build();
+        DeliveryRequest weekTrip = DeliveryRequest.builder()
+                .id("d2")
+                .deliveryPartnerId("driver-1")
+                .status(DeliveryStatus.DELIVERED)
+                .estimatedEarning(75.0)
+                .estimatedDistance(4.5)
+                .deliveredAt(now.minus(4, ChronoUnit.DAYS))
+                .build();
+        DeliveryRequest activeTrip = DeliveryRequest.builder()
+                .id("d3")
+                .deliveryPartnerId("driver-1")
+                .status(DeliveryStatus.IN_TRANSIT)
+                .build();
+
+        when(deliveryRequestRepository.findByDeliveryPartnerIdOrderByAssignedAtDesc("driver-1"))
+                .thenReturn(List.of(todayTrip, activeTrip, weekTrip));
+
+        List<DeliveryRequest> todayOnly = deliveryService.getDeliveryHistory("driver-1", 1);
+        List<DeliveryRequest> sevenDays = deliveryService.getDeliveryHistory("driver-1", 7);
+
+        assertEquals(1, todayOnly.size());
+        assertEquals("d1", todayOnly.get(0).getId());
+        assertEquals(2, sevenDays.size());
     }
 }

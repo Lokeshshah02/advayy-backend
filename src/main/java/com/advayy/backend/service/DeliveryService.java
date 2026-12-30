@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Slf4j
@@ -327,6 +328,25 @@ public class DeliveryService {
             return;
         }
         throw new IllegalArgumentException("Unsupported delivery alert type: " + alertType);
+    }
+
+    public List<DeliveryRequest> getDeliveryHistory(String driverId, int days) {
+        List<DeliveryRequest> allAssigned =
+                deliveryRequestRepository.findByDeliveryPartnerIdOrderByAssignedAtDesc(driverId);
+        Instant cutoff = days > 0 ? Instant.now().minus(days, ChronoUnit.DAYS) : null;
+
+        return allAssigned.stream()
+                .filter(request -> request.getStatus() == DeliveryStatus.DELIVERED)
+                .filter(request -> {
+                    if (cutoff == null) {
+                        return true;
+                    }
+                    Instant timestamp = request.getDeliveredAt() != null
+                            ? request.getDeliveredAt()
+                            : request.getAssignedAt();
+                    return timestamp != null && !timestamp.isBefore(cutoff);
+                })
+                .toList();
     }
 
     // Helper: Haversine distance calculator
