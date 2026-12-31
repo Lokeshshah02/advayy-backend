@@ -1,6 +1,8 @@
 package com.advayy.backend.controller;
 
+import com.advayy.backend.dto.request.CreateAdminRequest;
 import com.advayy.backend.dto.request.ReviewRequest;
+import com.advayy.backend.dto.response.JwtResponse;
 import com.advayy.backend.dto.response.ManagerAnalyticsResponse;
 import com.advayy.backend.dto.response.UserPreferencesResponse;
 import com.advayy.backend.model.Address;
@@ -176,5 +178,21 @@ class NewEndpointsControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"currentPassword\":\"oldPass123\",\"newPassword\":\"short\"}"))
                 .andExpect(status().isBadRequest());
+
+        when(authService.createAdminUser(any(CreateAdminRequest.class), eq("key-1")))
+                .thenReturn(JwtResponse.builder().id("adm-1").email("admin@advayy.com").role("ADMIN").token("adm-jwt").build());
+        authMvc.perform(post("/api/auth/create-admin")
+                        .header("X-Admin-Setup-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Admin\",\"email\":\"admin@advayy.com\",\"password\":\"password123\",\"phone\":\"+919876543210\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.role").value("ADMIN"));
+
+        when(authService.createAdminUser(any(CreateAdminRequest.class), eq(null)))
+                .thenThrow(new SecurityException("Admin creation requires an ADMIN Bearer token or a valid X-Admin-Setup-Key."));
+        authMvc.perform(post("/api/auth/create-admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Admin\",\"email\":\"admin@advayy.com\",\"password\":\"password123\",\"phone\":\"+919876543210\"}"))
+                .andExpect(status().isForbidden());
     }
 }

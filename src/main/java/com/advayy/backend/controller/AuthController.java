@@ -1,6 +1,7 @@
 package com.advayy.backend.controller;
 
 import com.advayy.backend.dto.request.ChangePasswordRequest;
+import com.advayy.backend.dto.request.CreateAdminRequest;
 import com.advayy.backend.dto.request.ForgotPasswordRequest;
 import com.advayy.backend.dto.request.LoginRequest;
 import com.advayy.backend.dto.request.ResetPasswordRequest;
@@ -28,6 +29,20 @@ public class AuthController {
         try {
             JwtResponse jwtResponse = authService.registerUser(signUpRequest);
             return ResponseEntity.ok(new ApiResponse(true, "User registered successfully!", jwtResponse));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/create-admin")
+    public ResponseEntity<?> createAdmin(
+            @Valid @RequestBody CreateAdminRequest request,
+            @RequestHeader(value = "X-Admin-Setup-Key", required = false) String setupKey) {
+        try {
+            JwtResponse jwtResponse = authService.createAdminUser(request, setupKey);
+            return ResponseEntity.ok(new ApiResponse(true, "Admin created successfully!", jwtResponse));
+        } catch (SecurityException ex) {
+            return ResponseEntity.status(403).body(new ApiResponse(false, ex.getMessage()));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }

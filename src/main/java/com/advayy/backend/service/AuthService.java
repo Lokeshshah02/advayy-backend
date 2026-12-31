@@ -1,6 +1,7 @@
 package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.ChangePasswordRequest;
+import com.advayy.backend.dto.request.CreateAdminRequest;
 import com.advayy.backend.dto.request.LoginRequest;
 import com.advayy.backend.dto.request.ResetPasswordRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
@@ -19,6 +20,7 @@ import com.advayy.backend.security.JwtTokenProvider;
 import com.advayy.backend.security.UserPrincipal;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -29,6 +31,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
@@ -59,6 +63,9 @@ public class AuthService {
 
     @Autowired(required = false)
     private OrderRepository orderRepository;
+
+    @Value("${advayy.admin.setup-key:}")
+    private String adminSetupKey;
 
     public JwtResponse registerUser(SignUpRequest request) {
         if (request.getRole() == UserRole.ADMIN) {
@@ -103,6 +110,51 @@ public class AuthService {
         String token = tokenProvider.generateTokenFromUserId(savedUser.getId());
 
         return mapUserToJwtResponse(savedUser, token);
+    }
+
+    /**
+     * Creates an ADMIN account when invoked by an existing ADMIN, with a matching X-Admin-Setup-Key,
+     * or during one-time bootstrap when no ADMIN account exists in the database yet.
+     */
+    public JwtResponse createAdminUser(CreateAdminRequest request, String providedSetupKey) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean isAuthenticatedAdmin = authentication != null
+                && authentication.isAuthenticated()
+                && !"anonymousUser".equals(authentication.getPrincipal())
+                && authentication.getAuthorities().stream()
+                        .anyMatch(auth -> "ROLE_ADMIN".equals(auth.getAuthority()));
+
+        boolean matchesSetupKey = adminSetupKey != null
+                && !adminSetupKey.isBlank()
+                && providedSetupKey != null
+                && MessageDigest.isEqual(
+                        adminSetupKey.trim().getBytes(StandardCharsets.UTF_8),
+                        providedSetupKey.trim().getBytes(StandardCharsets.UTF_8));
+
+        boolean isFirstAdminBootstrap = userRepository.countByRole(UserRole.ADMIN) == 0L;
+
+        if (!isAuthenticatedAdmin && !matchesSetupKey && !isFirstAdminBootstrap) {
+            throw new SecurityException(
+                    "Admin creation requires an ADMIN Bearer token or a valid X-Admin-Setup-Key.");
+        }
+
+        String normalizedEmail = request.getEmail().trim();
+        if (userRepository.findByEmail(normalizedEmail).isPresent()) {
+            throw new IllegalArgumentException("Email address already in use!");
+        }
+
+        User admin = User.builder()
+                .name(request.getName().trim())
+                .email(normalizedEmail)
+                .password(passwordEncoder.encode(request.getPassword()))
+                .phone(request.getPhone().trim())
+                .role(UserRole.ADMIN)
+                .createdAt(Instant.now())
+                .build();
+
+        User savedAdmin = userRepository.save(admin);
+        String token = tokenProvider.generateTokenFromUserId(savedAdmin.getId());
+        return mapUserToJwtResponse(savedAdmin, token);
     }
 
     public JwtResponse authenticateUser(LoginRequest request) {

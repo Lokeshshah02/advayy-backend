@@ -1,9 +1,11 @@
 package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.ChangePasswordRequest;
+import com.advayy.backend.dto.request.CreateAdminRequest;
 import com.advayy.backend.dto.request.ResetPasswordRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
 import com.advayy.backend.dto.request.UpdateProfileRequest;
+import com.advayy.backend.dto.response.JwtResponse;
 import com.advayy.backend.dto.response.UserProfileResponse;
 import com.advayy.backend.model.DeletedProfile;
 import com.advayy.backend.model.User;
@@ -12,6 +14,7 @@ import com.advayy.backend.repository.DeletedProfileRepository;
 import com.advayy.backend.repository.OrderRepository;
 import com.advayy.backend.repository.StoreRepository;
 import com.advayy.backend.repository.UserRepository;
+import com.advayy.backend.security.JwtTokenProvider;
 import com.advayy.backend.security.UserPrincipal;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -51,6 +55,9 @@ class AuthServiceProfileTest {
 
     @Mock
     private OrderRepository orderRepository;
+
+    @Mock
+    private JwtTokenProvider tokenProvider;
 
     @InjectMocks
     private AuthService authService;
@@ -212,5 +219,38 @@ class AuthServiceProfileTest {
 
         verify(deletedProfileRepository).save(any(DeletedProfile.class));
         verify(userRepository).delete(user);
+    }
+
+    @Test
+    void createsAdminForFirstBootstrapSetupKeyOrAuthenticatedAdminAndBlocksOtherwise() {
+        CreateAdminRequest request = new CreateAdminRequest();
+        request.setName("Ops Admin");
+        request.setEmail("ops@advayy.com");
+        request.setPassword("secretPass123");
+        request.setPhone("+919800000000");
+
+        when(passwordEncoder.encode("secretPass123")).thenReturn("hashed-pass");
+        when(userRepository.findByEmail("ops@advayy.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId("adm-new");
+            return u;
+        });
+        when(tokenProvider.generateTokenFromUserId("adm-new")).thenReturn("jwt-admin");
+
+        // 1. First admin bootstrap allowed when 0 admins exist
+        when(userRepository.countByRole(UserRole.ADMIN)).thenReturn(0L);
+        JwtResponse first = authService.createAdminUser(request, null);
+        assertEquals("ADMIN", first.getRole());
+        assertEquals("jwt-admin", first.getToken());
+
+        // 2. Subsequent unauthenticated attempt rejected when admin already exists
+        when(userRepository.countByRole(UserRole.ADMIN)).thenReturn(1L);
+        assertThrows(SecurityException.class, () -> authService.createAdminUser(request, null));
+
+        // 3. Valid X-Admin-Setup-Key allowed
+        ReflectionTestUtils.setField(authService, "adminSetupKey", "super-secret-setup");
+        JwtResponse withKey = authService.createAdminUser(request, "super-secret-setup");
+        assertEquals("ADMIN", withKey.getRole());
     }
 }

@@ -47,8 +47,8 @@ public class SecurityConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Auth public endpoints
-                        .requestMatchers("/api/auth/signup", "/api/auth/login", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
+                        // Auth public & bootstrap endpoints
+                        .requestMatchers("/api/auth/signup", "/api/auth/login", "/api/auth/forgot-password", "/api/auth/reset-password", "/api/auth/create-admin").permitAll()
                         // Public directory lookup endpoints
                         .requestMatchers(HttpMethod.GET, "/api/stores/nearby", "/api/stores/{id}", "/api/stores/{storeId}/reviews").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/search", "/api/stores/{storeId}/products", "/api/categories").permitAll()
