@@ -15,6 +15,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.data.geo.Distance;
+import org.springframework.data.geo.Point;
+import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -210,5 +214,40 @@ class StoreServiceTest {
 
         storeService.deleteStore("s1", "manager-1");
         verify(storeRepository).delete(store);
+    }
+
+    @Test
+    void fallsBackToHaversineDistanceWhenGeoNearIndexIsMissing() {
+        when(storeRepository.findByLocationNear(any(Point.class), any(Distance.class)))
+                .thenThrow(new InvalidDataAccessApiUsageException(
+                        "Command failed with error 291 (NoQueryExecutionPlans): error processing query: ns=advayy.stores"));
+
+        Store closest = Store.builder()
+                .id("s-near")
+                .name("Close Store")
+                .location(new GeoJsonPoint(77.6790, 12.9280))
+                .build();
+        Store mid = Store.builder()
+                .id("s-mid")
+                .name("Mid Store")
+                .location(new GeoJsonPoint(77.6900, 12.9350))
+                .build();
+        Store far = Store.builder()
+                .id("s-far")
+                .name("Far Store")
+                .location(new GeoJsonPoint(77.9500, 13.2000))
+                .build();
+        Store missingLoc = Store.builder()
+                .id("s-noloc")
+                .name("No Location")
+                .build();
+
+        when(storeRepository.findAll()).thenReturn(List.of(far, mid, missingLoc, closest));
+
+        List<Store> results = storeService.getNearbyStores(12.9279, 77.6781, 5.0);
+
+        assertEquals(2, results.size());
+        assertEquals("s-near", results.get(0).getId());
+        assertEquals("s-mid", results.get(1).getId());
     }
 }

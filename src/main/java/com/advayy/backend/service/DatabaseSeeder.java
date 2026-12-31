@@ -1,5 +1,6 @@
 package com.advayy.backend.service;
 
+import com.advayy.backend.config.MongoIndexConfig;
 import com.advayy.backend.model.*;
 import com.advayy.backend.repository.*;
 import lombok.extern.slf4j.Slf4j;
@@ -7,8 +8,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
-import org.springframework.data.mongodb.core.index.GeospatialIndex;
-import org.springframework.data.mongodb.core.index.GeoSpatialIndexType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -280,9 +279,7 @@ public class DatabaseSeeder implements CommandLineRunner {
     }
 
     private void ensureStoreLocationIndex() {
-        mongoTemplate.indexOps(Store.class).createIndex(
-                new GeospatialIndex("location").typed(GeoSpatialIndexType.GEO_2DSPHERE)
-        );
+        MongoIndexConfig.ensureStoreLocationIndex(mongoTemplate);
     }
 
     private void updateSeededDemoPresentationData() {

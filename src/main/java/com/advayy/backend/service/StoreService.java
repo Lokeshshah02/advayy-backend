@@ -1,5 +1,6 @@
 package com.advayy.backend.service;
 
+import com.advayy.backend.config.MongoIndexConfig;
 import com.advayy.backend.dto.request.StoreRequest;
 import com.advayy.backend.dto.response.ManagerAnalyticsResponse;
 import com.advayy.backend.model.Address;
@@ -11,10 +12,14 @@ import com.advayy.backend.model.Store;
 import com.advayy.backend.repository.OrderRepository;
 import com.advayy.backend.repository.ProductRepository;
 import com.advayy.backend.repository.StoreRepository;
+import com.advayy.backend.util.GeoUtils;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.Metrics;
 import org.springframework.data.geo.Point;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class StoreService {
     private static final int LOW_STOCK_THRESHOLD = 5;
@@ -44,11 +50,52 @@ public class StoreService {
     @Autowired
     private OrderRepository orderRepository;
 
+    @Autowired(required = false)
+    private MongoTemplate mongoTemplate;
+
     public List<Store> getNearbyStores(Double latitude, Double longitude, Double radiusInKm) {
+        if (latitude == null || longitude == null || !Double.isFinite(latitude) || !Double.isFinite(longitude)) {
+            throw new IllegalArgumentException("Valid latitude and longitude are required.");
+        }
+        double effectiveRadiusKm = (radiusInKm != null && Double.isFinite(radiusInKm) && radiusInKm > 0)
+                ? radiusInKm
+                : 5.0;
+
         // GeoJSON coordinate order: (longitude, latitude)
         Point point = new Point(longitude, latitude);
-        Distance distance = new Distance(radiusInKm, Metrics.KILOMETERS);
-        return storeRepository.findByLocationNear(point, distance);
+        Distance distance = new Distance(effectiveRadiusKm, Metrics.KILOMETERS);
+        try {
+            return storeRepository.findByLocationNear(point, distance);
+        } catch (DataAccessException ex) {
+            log.warn("Geospatial store lookup failed ({}); attempting index recovery and fallback.", ex.getMessage());
+            try {
+                if (mongoTemplate != null) {
+                    MongoIndexConfig.ensureStoreLocationIndex(mongoTemplate);
+                    return storeRepository.findByLocationNear(point, distance);
+                }
+            } catch (DataAccessException retryEx) {
+                log.warn("Retry after creating 2dsphere index failed ({}); using Haversine fallback.", retryEx.getMessage());
+            }
+            return findNearbyStoresFallback(latitude, longitude, effectiveRadiusKm);
+        }
+    }
+
+    private List<Store> findNearbyStoresFallback(double latitude, double longitude, double radiusInKm) {
+        return storeRepository.findAll().stream()
+                .filter(store -> store.getLocation() != null
+                        && GeoUtils.calculateDistanceKm(
+                                latitude,
+                                longitude,
+                                store.getLocation().getY(),
+                                store.getLocation().getX()
+                        ) <= radiusInKm)
+                .sorted(Comparator.comparingDouble(store -> GeoUtils.calculateDistanceKm(
+                        latitude,
+                        longitude,
+                        store.getLocation().getY(),
+                        store.getLocation().getX()
+                )))
+                .collect(Collectors.toList());
     }
 
     public Store getStoreById(String id) {
