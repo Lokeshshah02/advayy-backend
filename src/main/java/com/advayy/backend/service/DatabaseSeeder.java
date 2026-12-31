@@ -5,6 +5,7 @@ import com.advayy.backend.model.*;
 import com.advayy.backend.repository.*;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
@@ -56,9 +57,22 @@ public class DatabaseSeeder implements CommandLineRunner {
     @Autowired
     private MongoTemplate mongoTemplate;
 
+    @Autowired(required = false)
+    private HelpService helpService;
+
+    @Value("${advayy.admin.email:admin@advayy.com}")
+    private String adminEmail;
+
+    @Value("${advayy.admin.password:AdvayyAdmin@2027}")
+    private String adminPassword;
+
     @Override
     public void run(String... args) throws Exception {
         ensureStoreLocationIndex();
+        ensureDefaultAdminUser();
+        if (helpService != null) {
+            helpService.ensureDefaultHelpGuides();
+        }
         // Seeding triggers only if categories collection is empty
         if (categoryRepository.count() == 0) {
             log.info("Starting database seeding operations for Advayy...");
@@ -280,6 +294,24 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     private void ensureStoreLocationIndex() {
         MongoIndexConfig.ensureStoreLocationIndex(mongoTemplate);
+    }
+
+    private void ensureDefaultAdminUser() {
+        if (adminEmail == null || adminEmail.isBlank() || adminPassword == null || adminPassword.isBlank()) {
+            return;
+        }
+        if (userRepository.findByEmail(adminEmail.trim()).isEmpty()) {
+            User admin = User.builder()
+                    .name("Advayy Admin")
+                    .email(adminEmail.trim())
+                    .password(passwordEncoder.encode(adminPassword))
+                    .phone("+910000000000")
+                    .role(UserRole.ADMIN)
+                    .createdAt(Instant.now())
+                    .build();
+            userRepository.save(admin);
+            log.info("Provisioned default ADMIN account for Advayy Command: {}", adminEmail.trim());
+        }
     }
 
     private void updateSeededDemoPresentationData() {

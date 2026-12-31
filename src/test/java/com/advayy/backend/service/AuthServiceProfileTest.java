@@ -2,10 +2,15 @@ package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.ChangePasswordRequest;
 import com.advayy.backend.dto.request.ResetPasswordRequest;
+import com.advayy.backend.dto.request.SignUpRequest;
 import com.advayy.backend.dto.request.UpdateProfileRequest;
 import com.advayy.backend.dto.response.UserProfileResponse;
+import com.advayy.backend.model.DeletedProfile;
 import com.advayy.backend.model.User;
 import com.advayy.backend.model.UserRole;
+import com.advayy.backend.repository.DeletedProfileRepository;
+import com.advayy.backend.repository.OrderRepository;
+import com.advayy.backend.repository.StoreRepository;
 import com.advayy.backend.repository.UserRepository;
 import com.advayy.backend.security.UserPrincipal;
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +42,15 @@ class AuthServiceProfileTest {
 
     @Mock
     private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private DeletedProfileRepository deletedProfileRepository;
+
+    @Mock
+    private StoreRepository storeRepository;
+
+    @Mock
+    private OrderRepository orderRepository;
 
     @InjectMocks
     private AuthService authService;
@@ -172,5 +186,31 @@ class AuthServiceProfileTest {
         authService.resetPassword(resetReq);
         assertEquals("encoded-reset", user.getPassword());
         assertNull(user.getPasswordResetCode());
+    }
+
+    @Test
+    void rejectsPublicAdminSignupAndArchivesDeletedProfile() {
+        SignUpRequest adminReq = new SignUpRequest();
+        adminReq.setEmail("bad@advayy.com");
+        adminReq.setPassword("password123");
+        adminReq.setRole(UserRole.ADMIN);
+        assertThrows(IllegalArgumentException.class, () -> authService.registerUser(adminReq));
+
+        User user = User.builder()
+                .id("u-del")
+                .name("Leaving User")
+                .email("leave@advayy.com")
+                .phone("+919876500000")
+                .role(UserRole.USER)
+                .createdAt(Instant.now().minusSeconds(3600))
+                .build();
+        authenticateAs(user);
+        when(storeRepository.findAllByManagerId("u-del")).thenReturn(java.util.List.of());
+        when(orderRepository.findByUserIdOrderByCreatedAtDesc("u-del")).thenReturn(java.util.List.of());
+
+        authService.deleteCurrentAccount();
+
+        verify(deletedProfileRepository).save(any(DeletedProfile.class));
+        verify(userRepository).delete(user);
     }
 }

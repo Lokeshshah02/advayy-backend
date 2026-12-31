@@ -8,7 +8,12 @@ import com.advayy.backend.dto.request.UpdateProfileRequest;
 import com.advayy.backend.dto.response.JwtResponse;
 import com.advayy.backend.dto.response.UserProfileResponse;
 import com.advayy.backend.model.Address;
+import com.advayy.backend.model.DeletedProfile;
 import com.advayy.backend.model.User;
+import com.advayy.backend.model.UserRole;
+import com.advayy.backend.repository.DeletedProfileRepository;
+import com.advayy.backend.repository.OrderRepository;
+import com.advayy.backend.repository.StoreRepository;
 import com.advayy.backend.repository.UserRepository;
 import com.advayy.backend.security.JwtTokenProvider;
 import com.advayy.backend.security.UserPrincipal;
@@ -46,7 +51,19 @@ public class AuthService {
     @Autowired
     private JwtTokenProvider tokenProvider;
 
+    @Autowired(required = false)
+    private DeletedProfileRepository deletedProfileRepository;
+
+    @Autowired(required = false)
+    private StoreRepository storeRepository;
+
+    @Autowired(required = false)
+    private OrderRepository orderRepository;
+
     public JwtResponse registerUser(SignUpRequest request) {
+        if (request.getRole() == UserRole.ADMIN) {
+            throw new IllegalArgumentException("Admin registration is restricted.");
+        }
         if (userRepository.findByEmail(request.getEmail()).isPresent()) {
             throw new IllegalArgumentException("Email address already in use!");
         }
@@ -201,6 +218,38 @@ public class AuthService {
 
     public void deleteCurrentAccount() {
         User user = getCurrentUser();
+        archiveAndDeleteUser(user, "SELF", "User deleted account from mobile profile");
+    }
+
+    /**
+     * Snapshots key user metrics into deleted_profiles before removing the active user document.
+     */
+    public void archiveAndDeleteUser(User user, String deletedBy, String reason) {
+        if (deletedProfileRepository != null) {
+            long ownedStoresCount = storeRepository != null
+                    ? storeRepository.findAllByManagerId(user.getId()).size()
+                    : 0L;
+            long ordersCount = orderRepository != null
+                    ? orderRepository.findByUserIdOrderByCreatedAtDesc(user.getId()).size()
+                    : 0L;
+
+            DeletedProfile archived = DeletedProfile.builder()
+                    .originalUserId(user.getId())
+                    .name(user.getName())
+                    .email(user.getEmail())
+                    .phone(user.getPhone())
+                    .role(user.getRole())
+                    .avatar(user.getAvatar())
+                    .address(user.getAddress())
+                    .ownedStoresCount(ownedStoresCount)
+                    .ordersCount(ordersCount)
+                    .deletedBy(deletedBy != null ? deletedBy : "SYSTEM")
+                    .reason(reason)
+                    .accountCreatedAt(user.getCreatedAt())
+                    .deletedAt(Instant.now())
+                    .build();
+            deletedProfileRepository.save(archived);
+        }
         userRepository.delete(user);
     }
 
