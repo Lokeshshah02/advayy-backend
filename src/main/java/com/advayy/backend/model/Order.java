@@ -73,6 +73,18 @@ public class Order {
 
     private Address deliveryAddress;
 
+    private String deliverySlot;
+
+    private String substitutionPreference;
+
+    private String substitutionNote;
+
+    private String couponCode;
+
+    private Double discountAmount;
+
+    private Double walletAmountUsed;
+
     @CreatedDate
     private Instant createdAt;
 

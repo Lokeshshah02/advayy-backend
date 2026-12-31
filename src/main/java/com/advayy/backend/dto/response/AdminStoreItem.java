@@ -26,6 +26,7 @@ public class AdminStoreItem {
     private Integer totalReviews;
     private boolean open;
     private boolean effectivelyOpen;
+    private boolean verified;
     private Instant pausedUntil;
     private Double deliveryRadius;
     private long productCount;

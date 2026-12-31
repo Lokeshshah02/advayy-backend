@@ -25,5 +25,6 @@ public class AdminUserItem {
     private Double longitude;
     private long ownedStoresCount;
     private long ordersCount;
+    private Double walletBalance;
     private Instant createdAt;
 }

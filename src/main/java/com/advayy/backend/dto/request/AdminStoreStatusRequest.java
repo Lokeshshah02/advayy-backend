@@ -6,4 +6,5 @@ import lombok.Data;
 public class AdminStoreStatusRequest {
     private Boolean open;
     private Integer pauseMinutes;
+    private Boolean verified;
 }

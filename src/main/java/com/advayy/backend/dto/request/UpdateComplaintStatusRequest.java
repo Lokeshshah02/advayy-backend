@@ -9,4 +9,5 @@ public class UpdateComplaintStatusRequest {
     private ComplaintStatus status;
     private ComplaintPriority priority;
     private String adminNote;
+    private Double creditAmount;
 }

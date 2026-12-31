@@ -54,4 +54,6 @@ public class Store {
     private String closingTime;
 
     private Double deliveryRadius; // in km
+
+    private Boolean verified;
 }

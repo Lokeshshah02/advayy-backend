@@ -24,6 +24,14 @@ public class OrderRequest {
 
     private PaymentMethod paymentMethod;
 
+    private String deliverySlot;
+
+    private String substitutionPreference;
+
+    private String couponCode;
+
+    private boolean useWalletCredit;
+
     @Data
     public static class OrderItemRequest {
         @NotBlank(message = "Product ID is required")

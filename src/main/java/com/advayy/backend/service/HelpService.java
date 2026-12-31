@@ -4,6 +4,7 @@ import com.advayy.backend.dto.request.HelpComplaintRequest;
 import com.advayy.backend.dto.request.HelpGuideRequest;
 import com.advayy.backend.dto.request.UpdateComplaintStatusRequest;
 import com.advayy.backend.dto.response.HelpCenterResponse;
+import com.advayy.backend.model.AdminAuditLog;
 import com.advayy.backend.model.ComplaintCategory;
 import com.advayy.backend.model.ComplaintPriority;
 import com.advayy.backend.model.ComplaintStatus;
@@ -13,6 +14,7 @@ import com.advayy.backend.model.HelpItemType;
 import com.advayy.backend.model.NotificationType;
 import com.advayy.backend.model.User;
 import com.advayy.backend.model.UserRole;
+import com.advayy.backend.repository.AdminAuditLogRepository;
 import com.advayy.backend.repository.HelpComplaintRepository;
 import com.advayy.backend.repository.HelpGuideRepository;
 import com.advayy.backend.repository.UserRepository;
@@ -45,6 +47,9 @@ public class HelpService {
 
     @Autowired(required = false)
     private NotificationService notificationService;
+
+    @Autowired(required = false)
+    private AdminAuditLogRepository adminAuditLogRepository;
 
     /**
      * Returns active role-tailored shortcut and instruction guides plus the planned chatbot roadmap.
@@ -232,16 +237,41 @@ public class HelpService {
         if (request.getAdminNote() != null) {
             complaint.setAdminNote(trimOrNull(request.getAdminNote()));
         }
+        String creditNotice = "";
+        if (request.getCreditAmount() != null && request.getCreditAmount() > 0 && userRepository != null && complaint.getUserId() != null) {
+            double credit = Math.round(request.getCreditAmount() * 100.0) / 100.0;
+            userRepository.findById(complaint.getUserId()).ifPresent(targetUser -> {
+                double existing = targetUser.getWalletBalance() != null ? targetUser.getWalletBalance() : 0.0;
+                targetUser.setWalletBalance(Math.round((existing + credit) * 100.0) / 100.0);
+                userRepository.save(targetUser);
+            });
+            creditNotice = " ₹" + credit + " wallet credit issued.";
+            String existingNote = complaint.getAdminNote();
+            complaint.setAdminNote(existingNote != null && !existingNote.isBlank()
+                    ? existingNote + " (₹" + credit + " wallet credit issued)"
+                    : "₹" + credit + " goodwill wallet credit issued.");
+        }
         complaint.setUpdatedAt(Instant.now());
 
         HelpComplaint saved = helpComplaintRepository.save(complaint);
+        if (adminAuditLogRepository != null) {
+            adminAuditLogRepository.save(AdminAuditLog.builder()
+                    .actorId(admin.getId())
+                    .actorEmail(admin.getEmail())
+                    .action("UPDATE_COMPLAINT")
+                    .targetType("COMPLAINT")
+                    .targetId(saved.getTicketNumber())
+                    .details("Status -> " + saved.getStatus().name() + creditNotice)
+                    .createdAt(Instant.now())
+                    .build());
+        }
         if (notificationService != null && saved.getUserId() != null) {
             try {
                 notificationService.sendNotification(
                         saved.getUserId(),
                         NotificationType.STATUS_UPDATE,
                         "Support Ticket " + saved.getTicketNumber() + " Updated",
-                        "Your complaint \"" + saved.getSubject() + "\" is now " + saved.getStatus().name() + ".",
+                        "Your complaint \"" + saved.getSubject() + "\" is now " + saved.getStatus().name() + "." + creditNotice,
                         Map.of("ticketId", saved.getId(), "ticketNumber", saved.getTicketNumber(), "status", saved.getStatus().name())
                 );
             } catch (Exception ex) {

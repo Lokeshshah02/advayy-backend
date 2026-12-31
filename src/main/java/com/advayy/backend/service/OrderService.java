@@ -1,9 +1,11 @@
 package com.advayy.backend.service;
 
 import com.advayy.backend.dto.request.OrderRequest;
+import com.advayy.backend.dto.request.SubstituteOrderItemRequest;
 import com.advayy.backend.model.*;
 import com.advayy.backend.repository.OrderRepository;
 import com.advayy.backend.repository.ProductRepository;
+import com.advayy.backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,12 @@ public class OrderService {
 
     @Autowired
     private SocketIOService socketIOService;
+
+    @Autowired(required = false)
+    private UserRepository userRepository;
+
+    @Autowired(required = false)
+    private PromoCouponService promoCouponService;
 
     @Transactional
     public Order placeOrder(OrderRequest request, String userId) {
@@ -83,7 +91,31 @@ public class OrderService {
 
         // Standard flat ₹30 delivery fee, or dynamically set
         double deliveryFee = selfPickup ? 0.0 : 30.00;
-        double grandTotal = subtotal + deliveryFee;
+        double discountAmount = 0.0;
+        String appliedCoupon = null;
+        if (request.getCouponCode() != null && !request.getCouponCode().isBlank() && promoCouponService != null) {
+            appliedCoupon = request.getCouponCode().trim().toUpperCase(java.util.Locale.ROOT);
+            discountAmount = promoCouponService.calculateDiscount(appliedCoupon, store.getId(), subtotal);
+        }
+
+        double preWalletTotal = Math.max(0.0, subtotal + deliveryFee - discountAmount);
+        double walletUsed = 0.0;
+        if (request.isUseWalletCredit() && userRepository != null) {
+            User customer = userRepository.findById(userId).orElse(null);
+            if (customer != null && customer.getWalletBalance() != null && customer.getWalletBalance() > 0 && preWalletTotal > 0) {
+                walletUsed = Math.round(Math.min(customer.getWalletBalance(), preWalletTotal) * 100.0) / 100.0;
+                customer.setWalletBalance(Math.round((customer.getWalletBalance() - walletUsed) * 100.0) / 100.0);
+                userRepository.save(customer);
+            }
+        }
+
+        double grandTotal = Math.round(Math.max(0.0, preWalletTotal - walletUsed) * 100.0) / 100.0;
+        String deliverySlot = (request.getDeliverySlot() != null && !request.getDeliverySlot().isBlank())
+                ? request.getDeliverySlot().trim()
+                : "INSTANT";
+        String substitutionPreference = (request.getSubstitutionPreference() != null && !request.getSubstitutionPreference().isBlank())
+                ? request.getSubstitutionPreference().trim()
+                : "REMOVE_UNAVAILABLE";
         String pickupCode = selfPickup
                 ? String.format("%04d", 1000 + PICKUP_CODE_RANDOM.nextInt(9000))
                 : null;
@@ -117,6 +149,11 @@ public class OrderService {
                 .storeLatitude(storeLatitude)
                 .storeLongitude(storeLongitude)
                 .deliveryAddress(request.getDeliveryAddress())
+                .deliverySlot(deliverySlot)
+                .substitutionPreference(substitutionPreference)
+                .couponCode(appliedCoupon)
+                .discountAmount(discountAmount)
+                .walletAmountUsed(walletUsed)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
                 .build();
@@ -218,6 +255,7 @@ public class OrderService {
                 throw new IllegalStateException("Cannot cancel an already completed or cancelled order.");
             }
             restoreOrderStock(order);
+            refundWalletOnCancel(order);
             order.setCancelledBy(accessorId);
             if (order.getPaymentStatus() == PaymentStatus.PAID) {
                 order.setPaymentStatus(PaymentStatus.REFUNDED);
@@ -295,6 +333,125 @@ public class OrderService {
         socketIOService.broadcastOrderStatusUpdate(savedOrder.getId(), status.name());
 
         return savedOrder;
+    }
+
+    @Transactional
+    public Order substituteOrRemoveItem(
+            String orderId,
+            SubstituteOrderItemRequest request,
+            String managerId
+    ) {
+        Order order = getOrderById(orderId);
+        Store store = storeService.getStoreById(order.getStoreId());
+        if (!store.getManagerId().equals(managerId)) {
+            throw new SecurityException("Unauthorized: You do not manage the store for this order.");
+        }
+        if (order.getStatus() != OrderStatus.PLACED && order.getStatus() != OrderStatus.CONFIRMED) {
+            throw new IllegalStateException("Items can only be updated while an order is PLACED or CONFIRMED.");
+        }
+
+        List<OrderItem> updatedItems = new ArrayList<>();
+        OrderItem removedItem = null;
+        for (OrderItem entry : order.getItems()) {
+            if (removedItem == null && entry.getProductId().equals(request.getRemoveProductId())) {
+                removedItem = entry;
+            } else {
+                updatedItems.add(entry);
+            }
+        }
+        if (removedItem == null) {
+            throw new IllegalArgumentException("Item not found on this order.");
+        }
+
+        final OrderItem itemToRestore = removedItem;
+        productRepository.findById(itemToRestore.getProductId()).ifPresent(product -> {
+            int currentStock = product.getStock() != null ? product.getStock() : 0;
+            int restored = currentStock + itemToRestore.getQuantity();
+            product.setStock(restored);
+            if (restored > 0) {
+                product.setIsAvailable(true);
+            }
+            productRepository.save(product);
+        });
+
+        StringBuilder noteBuilder = new StringBuilder();
+        noteBuilder.append("Removed ").append(removedItem.getProductName());
+
+        if (request.getReplacementProductId() != null && !request.getReplacementProductId().isBlank()) {
+            Product replacement = productRepository.findById(request.getReplacementProductId().trim())
+                    .orElseThrow(() -> new IllegalArgumentException("Replacement product not found."));
+            if (!replacement.getStoreId().equals(store.getId())) {
+                throw new IllegalArgumentException("Replacement product must belong to the same store.");
+            }
+            int qty = request.getReplacementQuantity() != null && request.getReplacementQuantity() > 0
+                    ? request.getReplacementQuantity()
+                    : removedItem.getQuantity();
+            if (!Boolean.TRUE.equals(replacement.getIsAvailable()) || replacement.getStock() < qty) {
+                throw new IllegalArgumentException("Replacement product has insufficient stock.");
+            }
+            replacement.setStock(replacement.getStock() - qty);
+            if (replacement.getStock() == 0) {
+                replacement.setIsAvailable(false);
+            }
+            productRepository.save(replacement);
+
+            double unitPrice = replacement.getDiscountPrice() != null
+                    ? replacement.getDiscountPrice()
+                    : replacement.getPrice();
+            updatedItems.add(OrderItem.builder()
+                    .productId(replacement.getId())
+                    .productName(replacement.getName())
+                    .quantity(qty)
+                    .price(unitPrice)
+                    .total(Math.round(unitPrice * qty * 100.0) / 100.0)
+                    .build());
+            noteBuilder.append(" → Substituted with ").append(replacement.getName());
+        }
+
+        if (updatedItems.isEmpty()) {
+            throw new IllegalStateException("At least one item must remain on the order; cancel the order if all items are unavailable.");
+        }
+
+        double newSubtotal = Math.round(updatedItems.stream().mapToDouble(OrderItem::getTotal).sum() * 100.0) / 100.0;
+        double deliveryFee = order.getDeliveryFee() != null ? order.getDeliveryFee() : 0.0;
+        double discount = order.getDiscountAmount() != null ? Math.min(newSubtotal, order.getDiscountAmount()) : 0.0;
+        double walletUsed = order.getWalletAmountUsed() != null ? order.getWalletAmountUsed() : 0.0;
+        double newTotal = Math.round(Math.max(0.0, newSubtotal + deliveryFee - discount - walletUsed) * 100.0) / 100.0;
+
+        String note = request.getNote() != null && !request.getNote().isBlank()
+                ? request.getNote().trim()
+                : noteBuilder.toString();
+
+        order.setItems(updatedItems);
+        order.setSubtotal(newSubtotal);
+        order.setDiscountAmount(discount);
+        order.setTotal(newTotal);
+        order.setSubstitutionNote(note);
+        order.setUpdatedAt(Instant.now());
+        Order savedOrder = orderRepository.save(order);
+
+        Map<String, Object> notificationData = new HashMap<>();
+        notificationData.put("orderId", savedOrder.getId());
+        notificationService.sendNotification(
+                savedOrder.getUserId(),
+                NotificationType.STATUS_UPDATE,
+                "Order Items Adjusted",
+                store.getName() + " updated your order: " + note + ". New total: ₹" + newTotal,
+                notificationData
+        );
+        socketIOService.broadcastOrderStatusUpdate(savedOrder.getId(), savedOrder.getStatus().name());
+        return savedOrder;
+    }
+
+    private void refundWalletOnCancel(Order order) {
+        if (userRepository == null || order.getWalletAmountUsed() == null || order.getWalletAmountUsed() <= 0 || order.getUserId() == null) {
+            return;
+        }
+        userRepository.findById(order.getUserId()).ifPresent(user -> {
+            double current = user.getWalletBalance() != null ? user.getWalletBalance() : 0.0;
+            user.setWalletBalance(Math.round((current + order.getWalletAmountUsed()) * 100.0) / 100.0);
+            userRepository.save(user);
+        });
     }
 
     private void restoreOrderStock(Order order) {

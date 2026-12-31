@@ -17,4 +17,5 @@ public class UserProfileResponse {
     private Address address;
     private Double latitude;
     private Double longitude;
+    private Double walletBalance;
 }

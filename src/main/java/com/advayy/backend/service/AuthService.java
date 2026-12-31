@@ -335,6 +335,7 @@ public class AuthService {
                 .address(user.getAddress())
                 .latitude(latitude)
                 .longitude(longitude)
+                .walletBalance(user.getWalletBalance() != null ? user.getWalletBalance() : 0.0)
                 .build();
     }
 
@@ -353,6 +354,7 @@ public class AuthService {
                 .address(user.getAddress())
                 .latitude(lat)
                 .longitude(lon)
+                .walletBalance(user.getWalletBalance() != null ? user.getWalletBalance() : 0.0)
                 .build();
     }
 }

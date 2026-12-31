@@ -49,6 +49,9 @@ public class User {
 
     private Instant passwordResetExpiresAt;
 
+    @Builder.Default
+    private Double walletBalance = 0.0;
+
     @GeoSpatialIndexed(type = GeoSpatialIndexType.GEO_2DSPHERE)
     private GeoJsonPoint location;
 

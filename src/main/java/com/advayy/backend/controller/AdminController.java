@@ -135,11 +135,28 @@ public class AdminController {
             @PathVariable String id,
             @RequestBody AdminStoreStatusRequest request) {
         try {
+            User admin = authService.getCurrentUser();
             Store updated = adminService.updateStoreStatusByAdmin(id, request);
+            adminService.logAdminAction(
+                    admin,
+                    "UPDATE_STORE",
+                    "STORE",
+                    id,
+                    "Updated store " + updated.getName()
+                            + (request.getVerified() != null ? " verified=" + request.getVerified() : "")
+                            + (request.getOpen() != null ? " open=" + request.getOpen() : ""));
             return ResponseEntity.ok(new ApiResponse(true, "Store status updated successfully!", updated));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }
+    }
+
+    @GetMapping("/audit-logs")
+    public ResponseEntity<?> getAuditLogs() {
+        return ResponseEntity.ok(new ApiResponse(
+                true,
+                "Audit logs loaded!",
+                adminService.getAuditLogs()));
     }
 
     @DeleteMapping("/stores/{id}")

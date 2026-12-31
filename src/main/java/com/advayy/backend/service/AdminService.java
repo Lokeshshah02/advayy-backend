@@ -7,6 +7,7 @@ import com.advayy.backend.dto.response.AdminOrderItem;
 import com.advayy.backend.dto.response.AdminProductItem;
 import com.advayy.backend.dto.response.AdminStoreItem;
 import com.advayy.backend.dto.response.AdminUserItem;
+import com.advayy.backend.model.AdminAuditLog;
 import com.advayy.backend.model.Category;
 import com.advayy.backend.model.ComplaintStatus;
 import com.advayy.backend.model.DeletedProfile;
@@ -23,6 +24,7 @@ import com.advayy.backend.model.RiderBookingStatus;
 import com.advayy.backend.model.Store;
 import com.advayy.backend.model.User;
 import com.advayy.backend.model.UserRole;
+import com.advayy.backend.repository.AdminAuditLogRepository;
 import com.advayy.backend.repository.CategoryRepository;
 import com.advayy.backend.repository.DeletedProfileRepository;
 import com.advayy.backend.repository.DeliveryRequestRepository;
@@ -82,6 +84,9 @@ public class AdminService {
 
     @Autowired(required = false)
     private RiderBookingRepository riderBookingRepository;
+
+    @Autowired(required = false)
+    private AdminAuditLogRepository adminAuditLogRepository;
 
     @Autowired
     private StoreService storeService;
@@ -295,6 +300,7 @@ public class AdminService {
                         .longitude(u.getLocation() != null ? u.getLocation().getX() : null)
                         .ownedStoresCount(storeCountByManager.getOrDefault(u.getId(), 0L))
                         .ordersCount(orderCountByUser.getOrDefault(u.getId(), 0L))
+                        .walletBalance(u.getWalletBalance() != null ? u.getWalletBalance() : 0.0)
                         .createdAt(u.getCreatedAt())
                         .build())
                 .collect(Collectors.toList());
@@ -308,6 +314,7 @@ public class AdminService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found."));
         user.setRole(newRole);
         User saved = userRepository.save(user);
+        recordAudit(actor, "UPDATE_USER_ROLE", "USER", saved.getEmail(), "Role set to " + newRole.name());
         return AdminUserItem.builder()
                 .id(saved.getId())
                 .name(saved.getName())
@@ -328,6 +335,7 @@ public class AdminService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found."));
         String note = (reason != null && !reason.isBlank()) ? reason.trim() : "Removed by admin (" + admin.getEmail() + ")";
         authService.archiveAndDeleteUser(user, "ADMIN:" + admin.getEmail(), note);
+        recordAudit(admin, "DELETE_USER", "USER", user.getEmail(), note);
     }
 
     public List<DeletedProfile> getDeletedProfiles(String search) {
@@ -381,6 +389,12 @@ public class AdminService {
                             .paymentStatus(o.getPaymentStatus())
                             .cancelledBy(o.getCancelledBy())
                             .selfPickup(o.isSelfPickup())
+                            .deliverySlot(o.getDeliverySlot())
+                            .substitutionPreference(o.getSubstitutionPreference())
+                            .substitutionNote(o.getSubstitutionNote())
+                            .couponCode(o.getCouponCode())
+                            .discountAmount(o.getDiscountAmount())
+                            .walletAmountUsed(o.getWalletAmountUsed())
                             .deliveryPartnerId(o.getDeliveryPartnerId())
                             .deliveryPartnerName(o.getDeliveryPartnerName())
                             .createdAt(o.getCreatedAt())
@@ -391,7 +405,9 @@ public class AdminService {
     }
 
     public Order updateOrderStatusByAdmin(String orderId, OrderStatus status, User admin) {
-        return orderService.updateOrderStatus(orderId, status, admin.getId(), "ADMIN", null);
+        Order updated = orderService.updateOrderStatus(orderId, status, admin.getId(), "ADMIN", null);
+        recordAudit(admin, "UPDATE_ORDER_STATUS", "ORDER", orderId, "Order status -> " + status.name());
+        return updated;
     }
 
     public List<AdminStoreItem> getAllStores(String search) {
@@ -436,6 +452,7 @@ public class AdminService {
                             .totalReviews(s.getTotalReviews())
                             .open(Boolean.TRUE.equals(s.getIsOpen()))
                             .effectivelyOpen(storeService.isStoreEffectivelyOpen(s))
+                            .verified(s.getVerified() == null || Boolean.TRUE.equals(s.getVerified()))
                             .pausedUntil(s.getPausedUntil())
                             .deliveryRadius(s.getDeliveryRadius())
                             .productCount(productCounts.getOrDefault(s.getId(), 0L))
@@ -465,7 +482,36 @@ public class AdminService {
                 store.setPausedUntil(null);
             }
         }
+        if (request.getVerified() != null) {
+            store.setVerified(request.getVerified());
+        }
         return storeRepository.save(store);
+    }
+
+    public List<AdminAuditLog> getAuditLogs() {
+        if (adminAuditLogRepository == null) {
+            return List.of();
+        }
+        return adminAuditLogRepository.findTop100ByOrderByCreatedAtDesc();
+    }
+
+    public void logAdminAction(User actor, String action, String targetType, String targetId, String details) {
+        recordAudit(actor, action, targetType, targetId, details);
+    }
+
+    private void recordAudit(User actor, String action, String targetType, String targetId, String details) {
+        if (adminAuditLogRepository == null) {
+            return;
+        }
+        adminAuditLogRepository.save(AdminAuditLog.builder()
+                .actorId(actor != null ? actor.getId() : "system")
+                .actorEmail(actor != null ? actor.getEmail() : "system")
+                .action(action)
+                .targetType(targetType)
+                .targetId(targetId)
+                .details(details)
+                .createdAt(Instant.now())
+                .build());
     }
 
     public void deleteStoreByAdmin(String storeId) {

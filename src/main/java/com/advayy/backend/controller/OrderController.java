@@ -1,6 +1,7 @@
 package com.advayy.backend.controller;
 
 import com.advayy.backend.dto.request.OrderRequest;
+import com.advayy.backend.dto.request.SubstituteOrderItemRequest;
 import com.advayy.backend.dto.response.ApiResponse;
 import com.advayy.backend.model.Order;
 import com.advayy.backend.model.OrderStatus;
@@ -86,6 +87,20 @@ public class OrderController {
             Order order = orderService.updateOrderStatus(id, status, principal.getId(), role, pickupCode);
             return ResponseEntity.ok(new ApiResponse(true, "Order status updated successfully!", order));
         } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PatchMapping("/{id}/substitute")
+    @PreAuthorize("hasRole('STORE_MANAGER')")
+    public ResponseEntity<?> substituteOrderItem(
+            @PathVariable String id,
+            @Valid @RequestBody SubstituteOrderItemRequest request,
+            @AuthenticationPrincipal UserPrincipal principal) {
+        try {
+            Order order = orderService.substituteOrRemoveItem(id, request, principal.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Order items updated!", order));
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }
     }
