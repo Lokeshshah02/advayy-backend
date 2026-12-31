@@ -34,6 +34,10 @@ public class NotificationService {
         return notificationRepository.findByUserIdOrderByCreatedAtDesc(userId);
     }
 
+    public long getUnreadCount(String userId) {
+        return notificationRepository.countByUserIdAndIsReadFalse(userId);
+    }
+
     public Notification markAsRead(String notificationId) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new IllegalArgumentException("Notification not found"));

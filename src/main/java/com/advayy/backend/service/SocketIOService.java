@@ -1,7 +1,10 @@
 package com.advayy.backend.service;
 
 import com.advayy.backend.model.OrderStatus;
+import com.advayy.backend.model.User;
 import com.advayy.backend.repository.OrderRepository;
+import com.advayy.backend.repository.UserRepository;
+import com.advayy.backend.security.JwtTokenProvider;
 import com.corundumstudio.socketio.AckRequest;
 import com.corundumstudio.socketio.SocketIOClient;
 import com.corundumstudio.socketio.SocketIOServer;
@@ -9,6 +12,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -35,6 +39,15 @@ public class SocketIOService {
     @Lazy
     private OrderService orderService;
 
+    @Autowired
+    private JwtTokenProvider jwtTokenProvider;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Value("${advayy.socket.simulate-location:false}")
+    private boolean simulateLocation;
+
     // Map to keep track of active client sockets by userId
     private final Map<String, SocketIOClient> clientMap = new ConcurrentHashMap<>();
 
@@ -45,28 +58,33 @@ public class SocketIOService {
         // 1. Connection Event
         server.addConnectListener(client -> {
             Map<String, List<String>> params = client.getHandshakeData().getUrlParams();
-            List<String> userIds = params.get("userId");
-            List<String> roles = params.get("role");
+            List<String> tokens = params.get("token");
+            String token = (tokens != null && !tokens.isEmpty()) ? tokens.get(0) : null;
 
-            if (userIds != null && !userIds.isEmpty()) {
-                String userId = userIds.get(0);
+            if (token != null && !token.isBlank() && jwtTokenProvider.validateToken(token)) {
+                String userId = jwtTokenProvider.getUserIdFromJWT(token);
+                User verifiedUser = userRepository.findById(userId).orElse(null);
+                if (verifiedUser == null) {
+                    log.warn("Socket handshake user not found: {}", userId);
+                    client.disconnect();
+                    return;
+                }
+
+                String role = verifiedUser.getRole().name();
                 clientMap.put(userId, client);
                 client.set("userId", userId);
-                
-                // Join personal room
+                client.set("role", role);
                 client.joinRoom("user:" + userId);
-                log.info("Client connected - userId: {}, sessionId: {}", userId, client.getSessionId());
+                log.info("Authenticated socket connected - userId: {}, role: {}, sessionId: {}",
+                        userId, role, client.getSessionId());
 
-                if (roles != null && !roles.isEmpty()) {
-                    String role = roles.get(0);
-                    client.set("role", role);
-                    if ("DELIVERY_PARTNER".equals(role)) {
-                        client.joinRoom("role:DELIVERY_PARTNERS");
-                        log.info("Delivery Partner socket joined general dispatch room.");
-                    }
+                if ("DELIVERY_PARTNER".equals(role)) {
+                    client.joinRoom("role:DELIVERY_PARTNERS");
+                    log.info("Delivery Partner socket joined general dispatch room.");
                 }
             } else {
-                log.warn("Connection attempt without userId query parameter.");
+                log.warn("Rejected unauthenticated socket connection attempt: sessionId={}", client.getSessionId());
+                client.disconnect();
             }
         });
 
@@ -81,17 +99,22 @@ public class SocketIOService {
 
         // 3. Custom Event: Join Order Room
         server.addEventListener("join_order", JoinOrderPayload.class, (client, data, ackRequest) -> {
-            if (data != null && data.getOrderId() != null) {
+            String userId = client.get("userId");
+            if (userId != null && data != null && data.getOrderId() != null) {
                 client.joinRoom("order:" + data.getOrderId());
-                log.info("Socket client joined room order:{}", data.getOrderId());
+                log.info("Socket client {} joined room order:{}", userId, data.getOrderId());
             }
         });
 
         // 4. Custom Event: Update Location from Driver
         server.addEventListener("update_location", UpdateLocationPayload.class, (client, data, ackRequest) -> {
-            if (data != null && data.getOrderId() != null) {
-                log.info("Realtime GPS coordinates update from driver for order: {} -> Lat: {}, Lon: {}",
-                        data.getOrderId(), data.getLatitude(), data.getLongitude());
+            String userId = client.get("userId");
+            String role = client.get("role");
+            if (userId != null && "DELIVERY_PARTNER".equals(role)
+                    && data != null && data.getOrderId() != null
+                    && data.getLatitude() != null && data.getLongitude() != null) {
+                log.info("Realtime GPS coordinates update from driver {} for order: {} -> Lat: {}, Lon: {}",
+                        userId, data.getOrderId(), data.getLatitude(), data.getLongitude());
 
                 // Broadcast location_changed to order room
                 broadcastLocationUpdate(data.getOrderId(), data.getLatitude(), data.getLongitude());
@@ -109,8 +132,8 @@ public class SocketIOService {
 
         server.getRoomOperations("order:" + orderId).sendEvent("order_status_changed", payload);
 
-        // If order becomes OUT_FOR_DELIVERY, trigger the GPS movement simulator
-        if (OrderStatus.OUT_FOR_DELIVERY.name().equals(status)) {
+        // Simulated coordinates run only when explicitly enabled in dev config
+        if (simulateLocation && OrderStatus.OUT_FOR_DELIVERY.name().equals(status)) {
             triggerLiveLocationSimulation(orderId);
         }
     }
