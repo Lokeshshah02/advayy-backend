@@ -60,10 +60,10 @@ public class DatabaseSeeder implements CommandLineRunner {
     @Autowired(required = false)
     private HelpService helpService;
 
-    @Value("${advayy.admin.email:admin@advayy.com}")
+    @Value("${advayy.admin.email:}")
     private String adminEmail;
 
-    @Value("${advayy.admin.password:AdvayyAdmin@2027}")
+    @Value("${advayy.admin.password:}")
     private String adminPassword;
 
     @Override
@@ -300,17 +300,18 @@ public class DatabaseSeeder implements CommandLineRunner {
         if (adminEmail == null || adminEmail.isBlank() || adminPassword == null || adminPassword.isBlank()) {
             return;
         }
-        if (userRepository.findByEmail(adminEmail.trim()).isEmpty()) {
+        String normalizedEmail = adminEmail.trim();
+        if (userRepository.findByEmail(normalizedEmail).isEmpty()) {
             User admin = User.builder()
                     .name("Advayy Admin")
-                    .email(adminEmail.trim())
+                    .email(normalizedEmail)
                     .password(passwordEncoder.encode(adminPassword))
                     .phone("+910000000000")
                     .role(UserRole.ADMIN)
                     .createdAt(Instant.now())
                     .build();
             userRepository.save(admin);
-            log.info("Provisioned default ADMIN account for Advayy Command: {}", adminEmail.trim());
+            log.info("Provisioned configured ADMIN account: {}", normalizedEmail);
         }
     }
 
