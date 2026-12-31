@@ -11,4 +11,11 @@ public class UpdateProfileRequest {
     private String name;
 
     private String avatar;
+
+    @Size(max = 20, message = "Phone number must be 20 characters or fewer.")
+    private String phone;
+
+    private Double latitude;
+
+    private Double longitude;
 }

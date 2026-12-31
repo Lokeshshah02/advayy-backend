@@ -1,6 +1,9 @@
 package com.advayy.backend.controller;
 
+import com.advayy.backend.dto.request.ChangePasswordRequest;
+import com.advayy.backend.dto.request.ForgotPasswordRequest;
 import com.advayy.backend.dto.request.LoginRequest;
+import com.advayy.backend.dto.request.ResetPasswordRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
 import com.advayy.backend.dto.request.UpdateProfileRequest;
 import com.advayy.backend.dto.response.ApiResponse;
@@ -57,6 +60,47 @@ public class AuthController {
             return ResponseEntity.ok(new ApiResponse(true, "Profile updated successfully!", profile));
         } catch (IllegalArgumentException ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        } catch (Exception ex) {
+            return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<?> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        try {
+            authService.changePassword(request);
+            return ResponseEntity.ok(new ApiResponse(true, "Password updated successfully!"));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        } catch (Exception ex) {
+            return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.requestPasswordReset(request.getEmail());
+        return ResponseEntity.ok(new ApiResponse(
+                true,
+                "If an account exists for that email, a 6-digit reset code has been generated."
+        ));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        try {
+            authService.resetPassword(request);
+            return ResponseEntity.ok(new ApiResponse(true, "Password reset successfully!"));
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @DeleteMapping("/account")
+    public ResponseEntity<?> deleteAccount() {
+        try {
+            authService.deleteCurrentAccount();
+            return ResponseEntity.ok(new ApiResponse(true, "Account deleted successfully!"));
         } catch (Exception ex) {
             return ResponseEntity.status(401).body(new ApiResponse(false, ex.getMessage()));
         }

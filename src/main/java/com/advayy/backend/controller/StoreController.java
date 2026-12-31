@@ -145,4 +145,16 @@ public class StoreController {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }
     }
+
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('STORE_MANAGER')")
+    public ResponseEntity<?> deleteStore(@PathVariable String id) {
+        try {
+            User currentManager = authService.getCurrentUser();
+            storeService.deleteStore(id, currentManager.getId());
+            return ResponseEntity.ok(new ApiResponse(true, "Store deleted successfully!"));
+        } catch (Exception ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
 }

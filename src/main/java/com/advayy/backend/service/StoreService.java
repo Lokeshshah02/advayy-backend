@@ -148,6 +148,25 @@ public class StoreService {
         return storeRepository.save(store);
     }
 
+    public void deleteStore(String id, String managerId) {
+        Store store = getStoreById(id);
+        if (!store.getManagerId().equals(managerId)) {
+            throw new SecurityException("Unauthorized: You do not manage this store.");
+        }
+        List<Order> storeOrders = orderRepository.findByStoreIdOrderByCreatedAtDesc(id);
+        boolean hasActiveOrders = storeOrders.stream().anyMatch(order ->
+                order.getStatus() != OrderStatus.DELIVERED && order.getStatus() != OrderStatus.CANCELLED
+        );
+        if (hasActiveOrders) {
+            throw new IllegalStateException("Complete or cancel active orders before deleting this store.");
+        }
+        List<Product> products = productRepository.findByStoreId(id);
+        if (!products.isEmpty()) {
+            productRepository.deleteAll(products);
+        }
+        storeRepository.delete(store);
+    }
+
     public boolean isStoreEffectivelyOpen(Store store) {
         if (!Boolean.TRUE.equals(store.getIsOpen())) {
             return false;

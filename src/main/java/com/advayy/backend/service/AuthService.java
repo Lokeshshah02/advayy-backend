@@ -1,6 +1,8 @@
 package com.advayy.backend.service;
 
+import com.advayy.backend.dto.request.ChangePasswordRequest;
 import com.advayy.backend.dto.request.LoginRequest;
+import com.advayy.backend.dto.request.ResetPasswordRequest;
 import com.advayy.backend.dto.request.SignUpRequest;
 import com.advayy.backend.dto.request.UpdateProfileRequest;
 import com.advayy.backend.dto.response.JwtResponse;
@@ -10,6 +12,7 @@ import com.advayy.backend.model.User;
 import com.advayy.backend.repository.UserRepository;
 import com.advayy.backend.security.JwtTokenProvider;
 import com.advayy.backend.security.UserPrincipal;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -21,10 +24,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 
+@Slf4j
 @Service
 public class AuthService {
+
+    private static final SecureRandom RESET_CODE_RANDOM = new SecureRandom();
 
     @Autowired
     private UserRepository userRepository;
@@ -127,8 +135,73 @@ public class AuthService {
             }
         }
 
+        if (request.getPhone() != null) {
+            String trimmedPhone = request.getPhone().trim();
+            if (trimmedPhone.length() < 7) {
+                throw new IllegalArgumentException("Phone number must be at least 7 digits.");
+            }
+            user.setPhone(trimmedPhone);
+        }
+
+        if (request.getLatitude() != null && request.getLongitude() != null) {
+            double lat = request.getLatitude();
+            double lon = request.getLongitude();
+            if (!Double.isFinite(lat) || !Double.isFinite(lon)
+                    || lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0) {
+                throw new IllegalArgumentException("Valid GPS coordinates are required.");
+            }
+            user.setLocation(new GeoJsonPoint(lon, lat));
+        }
+
         User savedUser = userRepository.save(user);
         return toProfileResponse(savedUser);
+    }
+
+    public void changePassword(ChangePasswordRequest request) {
+        User user = getCurrentUser();
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new IllegalArgumentException("Current password is incorrect.");
+        }
+        String newPassword = request.getNewPassword() == null ? "" : request.getNewPassword();
+        if (newPassword.length() < 8) {
+            throw new IllegalArgumentException("New password must be at least 8 characters.");
+        }
+        user.setPassword(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
+    }
+
+    public void requestPasswordReset(String email) {
+        String normalizedEmail = email == null ? "" : email.trim();
+        userRepository.findByEmail(normalizedEmail).ifPresent(user -> {
+            String code = String.format("%06d", 100000 + RESET_CODE_RANDOM.nextInt(900000));
+            user.setPasswordResetCode(code);
+            user.setPasswordResetExpiresAt(Instant.now().plus(Duration.ofMinutes(15)));
+            userRepository.save(user);
+            log.info("Generated password reset code for userId={}", user.getId());
+        });
+    }
+
+    public void resetPassword(ResetPasswordRequest request) {
+        String normalizedEmail = request.getEmail() == null ? "" : request.getEmail().trim();
+        User user = userRepository.findByEmail(normalizedEmail)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid email or reset code."));
+
+        if (user.getPasswordResetCode() == null
+                || user.getPasswordResetExpiresAt() == null
+                || user.getPasswordResetExpiresAt().isBefore(Instant.now())
+                || !user.getPasswordResetCode().equals(request.getCode().trim())) {
+            throw new IllegalArgumentException("Invalid or expired password reset code.");
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        user.setPasswordResetCode(null);
+        user.setPasswordResetExpiresAt(null);
+        userRepository.save(user);
+    }
+
+    public void deleteCurrentAccount() {
+        User user = getCurrentUser();
+        userRepository.delete(user);
     }
 
     private void validateAvatarUrl(String avatarUrl) {

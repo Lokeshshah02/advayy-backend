@@ -192,4 +192,23 @@ class StoreServiceTest {
         assertEquals("Milk", last7Days.getTopProducts().get(0).getProductName());
         assertEquals(3, last7Days.getTopProducts().get(0).getUnitsSold());
     }
+
+    @Test
+    void deletesStoreOnlyWhenNoActiveOrdersRemain() {
+        Store store = Store.builder().id("s1").managerId("manager-1").build();
+        when(storeRepository.findById("s1")).thenReturn(Optional.of(store));
+        when(orderRepository.findByStoreIdOrderByCreatedAtDesc("s1")).thenReturn(List.of(
+                Order.builder().id("o-active").status(OrderStatus.CONFIRMED).build()
+        ));
+
+        assertThrows(IllegalStateException.class, () -> storeService.deleteStore("s1", "manager-1"));
+
+        when(orderRepository.findByStoreIdOrderByCreatedAtDesc("s1")).thenReturn(List.of(
+                Order.builder().id("o-done").status(OrderStatus.DELIVERED).build()
+        ));
+        when(productRepository.findByStoreId("s1")).thenReturn(List.of());
+
+        storeService.deleteStore("s1", "manager-1");
+        verify(storeRepository).delete(store);
+    }
 }

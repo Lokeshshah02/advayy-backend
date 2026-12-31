@@ -48,7 +48,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         // Auth public endpoints
-                        .requestMatchers("/api/auth/signup", "/api/auth/login").permitAll()
+                        .requestMatchers("/api/auth/signup", "/api/auth/login", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
                         // Public directory lookup endpoints
                         .requestMatchers(HttpMethod.GET, "/api/stores/nearby", "/api/stores/{id}", "/api/stores/{storeId}/reviews").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/search", "/api/stores/{storeId}/products", "/api/categories").permitAll()

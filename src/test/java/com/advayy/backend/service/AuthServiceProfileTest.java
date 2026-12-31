@@ -1,5 +1,7 @@
 package com.advayy.backend.service;
 
+import com.advayy.backend.dto.request.ChangePasswordRequest;
+import com.advayy.backend.dto.request.ResetPasswordRequest;
 import com.advayy.backend.dto.request.UpdateProfileRequest;
 import com.advayy.backend.dto.response.UserProfileResponse;
 import com.advayy.backend.model.User;
@@ -14,7 +16,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
+import java.time.Instant;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,6 +34,9 @@ class AuthServiceProfileTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @InjectMocks
     private AuthService authService;
@@ -63,10 +70,12 @@ class AuthServiceProfileTest {
         UpdateProfileRequest request = new UpdateProfileRequest();
         request.setName("  New Manager  ");
         request.setAvatar("http://10.0.2.2:8080/api/files/507f1f77bcf86cd799439011");
+        request.setPhone("+919888888888");
 
         UserProfileResponse response = authService.updateCurrentUserProfile(request);
 
         assertEquals("New Manager", response.getName());
+        assertEquals("+919888888888", response.getPhone());
         assertEquals("http://10.0.2.2:8080/api/files/507f1f77bcf86cd799439011", response.getAvatar());
         assertEquals(UserRole.STORE_MANAGER, response.getRole());
         verify(userRepository).save(user);
@@ -130,5 +139,38 @@ class AuthServiceProfileTest {
 
         assertNull(response.getAvatar());
         verify(userRepository).save(user);
+    }
+
+    @Test
+    void changesAndResetsPasswordSafely() {
+        User user = User.builder()
+                .id("u-customer")
+                .email("user@advayy.com")
+                .password("encoded-old")
+                .role(UserRole.USER)
+                .build();
+        authenticateAs(user);
+        when(passwordEncoder.matches("oldPass123", "encoded-old")).thenReturn(true);
+        when(passwordEncoder.encode("newPass123")).thenReturn("encoded-new");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ChangePasswordRequest changeReq = new ChangePasswordRequest();
+        changeReq.setCurrentPassword("oldPass123");
+        changeReq.setNewPassword("newPass123");
+        authService.changePassword(changeReq);
+        assertEquals("encoded-new", user.getPassword());
+
+        user.setPasswordResetCode("654321");
+        user.setPasswordResetExpiresAt(Instant.now().plusSeconds(300));
+        when(userRepository.findByEmail("user@advayy.com")).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("resetPass99")).thenReturn("encoded-reset");
+
+        ResetPasswordRequest resetReq = new ResetPasswordRequest();
+        resetReq.setEmail("user@advayy.com");
+        resetReq.setCode("654321");
+        resetReq.setNewPassword("resetPass99");
+        authService.resetPassword(resetReq);
+        assertEquals("encoded-reset", user.getPassword());
+        assertNull(user.getPasswordResetCode());
     }
 }

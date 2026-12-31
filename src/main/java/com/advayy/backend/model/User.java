@@ -45,6 +45,10 @@ public class User {
 
     private List<String> watchlistProductIds;
 
+    private String passwordResetCode;
+
+    private Instant passwordResetExpiresAt;
+
     @GeoSpatialIndexed(type = GeoSpatialIndexType.GEO_2DSPHERE)
     private GeoJsonPoint location;
 
