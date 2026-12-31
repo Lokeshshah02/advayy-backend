@@ -7,5 +7,6 @@ public enum NotificationType {
     ORDER_DELIVERED,
     DELIVERY_REQUEST,
     PRODUCT_RESTOCKED,
-    DELIVERY_ALERT
+    DELIVERY_ALERT,
+    STATUS_UPDATE
 }

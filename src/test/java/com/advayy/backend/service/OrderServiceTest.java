@@ -3,7 +3,10 @@ package com.advayy.backend.service;
 import com.advayy.backend.dto.request.OrderRequest;
 import com.advayy.backend.model.Address;
 import com.advayy.backend.model.Order;
+import com.advayy.backend.model.OrderItem;
 import com.advayy.backend.model.OrderStatus;
+import com.advayy.backend.model.PaymentMethod;
+import com.advayy.backend.model.PaymentStatus;
 import com.advayy.backend.model.Product;
 import com.advayy.backend.model.Store;
 import com.advayy.backend.repository.OrderRepository;
@@ -207,6 +210,66 @@ class OrderServiceTest {
 
         assertEquals("Invalid self-pickup verification code.", error.getMessage());
         verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
+    void customerCancelRestoresProductStockAndMarksPrepaidOrderRefunded() {
+        OrderItem item = OrderItem.builder().productId("product-1").quantity(2).build();
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .userId("user-1")
+                .status(OrderStatus.PLACED)
+                .paymentMethod(PaymentMethod.UPI)
+                .paymentStatus(PaymentStatus.PAID)
+                .items(List.of(item))
+                .build();
+        Product product = Product.builder()
+                .id("product-1")
+                .storeId("store-1")
+                .stock(0)
+                .isAvailable(false)
+                .build();
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(storeService.getStoreById("store-1")).thenReturn(store());
+        when(productRepository.findById("product-1")).thenReturn(Optional.of(product));
+        when(productRepository.save(any(Product.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order cancelled = orderService.updateOrderStatus(
+                "order-1",
+                OrderStatus.CANCELLED,
+                "user-1",
+                "USER"
+        );
+
+        assertEquals(OrderStatus.CANCELLED, cancelled.getStatus());
+        assertEquals(PaymentStatus.REFUNDED, cancelled.getPaymentStatus());
+        assertEquals("user-1", cancelled.getCancelledBy());
+        assertEquals(2, product.getStock());
+        assertTrue(product.getIsAvailable());
+    }
+
+    @Test
+    void rejectsCustomerCancellationAfterOrderIsPacked() {
+        Order order = Order.builder()
+                .id("order-1")
+                .storeId("store-1")
+                .userId("user-1")
+                .status(OrderStatus.PACKED)
+                .build();
+        when(orderRepository.findById("order-1")).thenReturn(Optional.of(order));
+        when(storeService.getStoreById("store-1")).thenReturn(store());
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> orderService.updateOrderStatus(
+                        "order-1",
+                        OrderStatus.CANCELLED,
+                        "user-1",
+                        "USER"
+                )
+        );
     }
 
     private OrderRequest request(boolean selfPickup) {

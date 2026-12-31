@@ -40,6 +40,12 @@ public class Order {
 
     private OrderStatus status;
 
+    private PaymentMethod paymentMethod;
+
+    private PaymentStatus paymentStatus;
+
+    private String cancelledBy;
+
     private boolean selfPickup;
 
     private String pickupCode;

@@ -1,6 +1,7 @@
 package com.advayy.backend.dto.request;
 
 import com.advayy.backend.model.Address;
+import com.advayy.backend.model.PaymentMethod;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -20,6 +21,8 @@ public class OrderRequest {
     private Address deliveryAddress;
 
     private boolean selfPickup;
+
+    private PaymentMethod paymentMethod;
 
     @Data
     public static class OrderItemRequest {

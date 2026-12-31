@@ -93,6 +93,13 @@ public class OrderService {
         Double storeLatitude = store.getLocation() != null ? store.getLocation().getY() : null;
         Double storeLongitude = store.getLocation() != null ? store.getLocation().getX() : null;
 
+        PaymentMethod paymentMethod = request.getPaymentMethod() != null
+                ? request.getPaymentMethod()
+                : PaymentMethod.COD;
+        PaymentStatus paymentStatus = paymentMethod == PaymentMethod.COD
+                ? PaymentStatus.PENDING
+                : PaymentStatus.PAID;
+
         Order order = Order.builder()
                 .userId(userId)
                 .storeId(store.getId())
@@ -102,6 +109,8 @@ public class OrderService {
                 .deliveryFee(deliveryFee)
                 .total(grandTotal)
                 .status(OrderStatus.PLACED)
+                .paymentMethod(paymentMethod)
+                .paymentStatus(paymentStatus)
                 .selfPickup(selfPickup)
                 .pickupCode(pickupCode)
                 .deliveryCode(deliveryCode)
@@ -188,10 +197,31 @@ public class OrderService {
         }
 
         // Access Validation based on role
-        if (role.equals("STORE_MANAGER") && !store.getManagerId().equals(accessorId)) {
+        if ("USER".equals(role)) {
+            if (!order.getUserId().equals(accessorId)) {
+                throw new SecurityException("Unauthorized: You do not own this order.");
+            }
+            if (status != OrderStatus.CANCELLED) {
+                throw new IllegalArgumentException("Customers can only cancel an order.");
+            }
+            if (order.getStatus() != OrderStatus.PLACED && order.getStatus() != OrderStatus.CONFIRMED) {
+                throw new IllegalStateException("Orders can no longer be cancelled once packed.");
+            }
+        } else if ("STORE_MANAGER".equals(role) && !store.getManagerId().equals(accessorId)) {
             throw new SecurityException("Unauthorized: You do not manage the store for this order.");
-        } else if (role.equals("DELIVERY_PARTNER") && order.getDeliveryPartnerId() != null && !order.getDeliveryPartnerId().equals(accessorId)) {
+        } else if ("DELIVERY_PARTNER".equals(role) && order.getDeliveryPartnerId() != null && !order.getDeliveryPartnerId().equals(accessorId)) {
             throw new SecurityException("Unauthorized: You are not the assigned delivery partner for this order.");
+        }
+
+        if (status == OrderStatus.CANCELLED) {
+            if (order.getStatus() == OrderStatus.DELIVERED || order.getStatus() == OrderStatus.CANCELLED) {
+                throw new IllegalStateException("Cannot cancel an already completed or cancelled order.");
+            }
+            restoreOrderStock(order);
+            order.setCancelledBy(accessorId);
+            if (order.getPaymentStatus() == PaymentStatus.PAID) {
+                order.setPaymentStatus(PaymentStatus.REFUNDED);
+            }
         }
 
         if (order.isSelfPickup()
@@ -241,10 +271,20 @@ public class OrderService {
             title = "Order Delivered!";
             message = "Your order has been successfully delivered. Enjoy!";
             notifType = NotificationType.ORDER_DELIVERED;
+        } else if (status == OrderStatus.CANCELLED) {
+            title = "Order Cancelled";
+            message = "Order #" + (savedOrder.getId() != null && savedOrder.getId().length() > 6
+                    ? savedOrder.getId().substring(savedOrder.getId().length() - 6)
+                    : String.valueOf(savedOrder.getId())) + " has been cancelled.";
+            notifType = NotificationType.STATUS_UPDATE;
         }
 
+        String recipientId = ("CANCELLED".equals(status.name()) && "USER".equals(role))
+                ? store.getManagerId()
+                : savedOrder.getUserId();
+
         notificationService.sendNotification(
-                savedOrder.getUserId(),
+                recipientId,
                 notifType,
                 title,
                 message,
@@ -255,6 +295,23 @@ public class OrderService {
         socketIOService.broadcastOrderStatusUpdate(savedOrder.getId(), status.name());
 
         return savedOrder;
+    }
+
+    private void restoreOrderStock(Order order) {
+        if (order.getItems() == null) {
+            return;
+        }
+        for (OrderItem item : order.getItems()) {
+            productRepository.findById(item.getProductId()).ifPresent(product -> {
+                int currentStock = product.getStock() != null ? product.getStock() : 0;
+                int restoredStock = currentStock + item.getQuantity();
+                product.setStock(restoredStock);
+                if (restoredStock > 0) {
+                    product.setIsAvailable(true);
+                }
+                productRepository.save(product);
+            });
+        }
     }
 
     private boolean hasCompleteDeliveryAddress(Address address) {
