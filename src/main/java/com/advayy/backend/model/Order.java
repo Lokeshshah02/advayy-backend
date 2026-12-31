@@ -46,6 +46,10 @@ public class Order {
 
     private String cancelledBy;
 
+    private boolean reviewed;
+
+    private Integer customerRating;
+
     private boolean selfPickup;
 
     private String pickupCode;

@@ -43,6 +43,8 @@ public class Store {
 
     private Double rating;
 
+    private Integer totalReviews;
+
     private Boolean isOpen;
 
     private Instant pausedUntil;

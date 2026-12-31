@@ -50,7 +50,7 @@ public class SecurityConfig {
                         // Auth public endpoints
                         .requestMatchers("/api/auth/signup", "/api/auth/login").permitAll()
                         // Public directory lookup endpoints
-                        .requestMatchers(HttpMethod.GET, "/api/stores/nearby", "/api/stores/{id}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/stores/nearby", "/api/stores/{id}", "/api/stores/{storeId}/reviews").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/search", "/api/stores/{storeId}/products", "/api/categories").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/files/**").permitAll()
                         // Fallback: all other routes require auth

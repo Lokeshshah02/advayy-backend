@@ -25,6 +25,7 @@ public class NearbyStoreResponse {
     private Double latitude;
     private Double longitude;
     private Double rating;
+    private Integer totalReviews;
     private Boolean isOpen;
     private Instant pausedUntil;
     private String openingTime;
@@ -51,6 +52,7 @@ public class NearbyStoreResponse {
                 .latitude(store.getLocation().getY())
                 .longitude(store.getLocation().getX())
                 .rating(store.getRating())
+                .totalReviews(store.getTotalReviews())
                 .isOpen(effectivelyOpen)
                 .pausedUntil(paused ? store.getPausedUntil() : null)
                 .openingTime(store.getOpeningTime())
