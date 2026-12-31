@@ -16,6 +16,8 @@ import com.advayy.backend.model.OrderStatus;
 import com.advayy.backend.model.PaymentMethod;
 import com.advayy.backend.model.PaymentStatus;
 import com.advayy.backend.model.Product;
+import com.advayy.backend.model.RiderBooking;
+import com.advayy.backend.model.RiderBookingStatus;
 import com.advayy.backend.model.Store;
 import com.advayy.backend.model.User;
 import com.advayy.backend.model.UserRole;
@@ -25,6 +27,7 @@ import com.advayy.backend.repository.DeliveryRequestRepository;
 import com.advayy.backend.repository.HelpComplaintRepository;
 import com.advayy.backend.repository.OrderRepository;
 import com.advayy.backend.repository.ProductRepository;
+import com.advayy.backend.repository.RiderBookingRepository;
 import com.advayy.backend.repository.StoreRepository;
 import com.advayy.backend.repository.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -65,6 +68,8 @@ class AdminServiceTest {
     private DeliveryRequestRepository deliveryRequestRepository;
     @Mock
     private HelpComplaintRepository helpComplaintRepository;
+    @Mock
+    private RiderBookingRepository riderBookingRepository;
     @Mock
     private StoreService storeService;
     @Mock
@@ -107,6 +112,9 @@ class AdminServiceTest {
                 HelpComplaint.builder().id("hc1").status(ComplaintStatus.OPEN).build(),
                 HelpComplaint.builder().id("hc2").status(ComplaintStatus.RESOLVED).build()
         ));
+        when(riderBookingRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(
+                RiderBooking.builder().id("rb1").durationHours(2).totalPrice(400.0).bulkOrdersDispatched(10).status(RiderBookingStatus.COMPLETED).build()
+        ));
 
         AdminDashboardResponse metrics = adminService.getDashboardMetrics();
 
@@ -123,6 +131,10 @@ class AdminServiceTest {
         assertEquals(1, metrics.getOutOfStockProducts());
         assertEquals(1, metrics.getOpenComplaints());
         assertEquals(1, metrics.getResolvedComplaints());
+        assertEquals(1, metrics.getTotalRiderBookings());
+        assertEquals(2, metrics.getTotalBookedRiderHours());
+        assertEquals(400.0, metrics.getRiderBookingRevenue());
+        assertEquals(5.0, metrics.getAverageOrdersPerBookedHour());
     }
 
     @Test

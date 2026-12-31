@@ -48,10 +48,18 @@ public class AdminDashboardResponse {
     private double completionRatePercent;
     private double failureRatePercent;
 
-    // Fleet & Support
+    // Fleet, Hourly Shifts & Support
     private long totalDeliveries;
     private long completedDeliveries;
     private long rejectedDeliveries;
+    private long totalRiderBookings;
+    private long requestedRiderBookings;
+    private long activeRiderBookings;
+    private long completedRiderBookings;
+    private long cancelledRiderBookings;
+    private long totalBookedRiderHours;
+    private double riderBookingRevenue;
+    private double averageOrdersPerBookedHour;
     private long openComplaints;
     private long inReviewComplaints;
     private long resolvedComplaints;
@@ -60,6 +68,7 @@ public class AdminDashboardResponse {
     private Map<String, Long> ordersByStatus;
     private Map<String, Long> paymentMethodBreakdown;
     private Map<String, Long> paymentStatusBreakdown;
+    private Map<String, Long> bookingDurationBreakdown;
     private List<DailyMetricPoint> dailyTrend;
     private List<StoreSummaryItem> topStores;
     private List<LowStockProductItem> lowStockAlerts;

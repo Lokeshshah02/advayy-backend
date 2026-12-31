@@ -18,6 +18,8 @@ import com.advayy.backend.model.OrderStatus;
 import com.advayy.backend.model.PaymentMethod;
 import com.advayy.backend.model.PaymentStatus;
 import com.advayy.backend.model.Product;
+import com.advayy.backend.model.RiderBooking;
+import com.advayy.backend.model.RiderBookingStatus;
 import com.advayy.backend.model.Store;
 import com.advayy.backend.model.User;
 import com.advayy.backend.model.UserRole;
@@ -27,6 +29,7 @@ import com.advayy.backend.repository.DeliveryRequestRepository;
 import com.advayy.backend.repository.HelpComplaintRepository;
 import com.advayy.backend.repository.OrderRepository;
 import com.advayy.backend.repository.ProductRepository;
+import com.advayy.backend.repository.RiderBookingRepository;
 import com.advayy.backend.repository.StoreRepository;
 import com.advayy.backend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +80,9 @@ public class AdminService {
     @Autowired
     private HelpComplaintRepository helpComplaintRepository;
 
+    @Autowired(required = false)
+    private RiderBookingRepository riderBookingRepository;
+
     @Autowired
     private StoreService storeService;
 
@@ -98,6 +104,9 @@ public class AdminService {
         List<Order> orders = orderRepository.findAll();
         List<DeliveryRequest> deliveries = deliveryRequestRepository.findAll();
         List<HelpComplaint> complaints = helpComplaintRepository.findAllByOrderByCreatedAtDesc();
+        List<RiderBooking> riderBookings = riderBookingRepository != null
+                ? riderBookingRepository.findAllByOrderByCreatedAtDesc()
+                : List.of();
 
         long customerCount = countUsersByRole(users, UserRole.USER);
         long storeManagerCount = countUsersByRole(users, UserRole.STORE_MANAGER);
@@ -146,6 +155,33 @@ public class AdminService {
 
         long completedDeliveries = deliveries.stream().filter(d -> d.getStatus() == DeliveryStatus.DELIVERED).count();
         long rejectedDeliveries = deliveries.stream().filter(d -> d.getStatus() == DeliveryStatus.REJECTED).count();
+
+        long requestedRiderBookings = riderBookings.stream().filter(b -> b.getStatus() == RiderBookingStatus.REQUESTED).count();
+        long activeRiderBookings = riderBookings.stream()
+                .filter(b -> b.getStatus() == RiderBookingStatus.ACCEPTED || b.getStatus() == RiderBookingStatus.ACTIVE)
+                .count();
+        long completedRiderBookings = riderBookings.stream().filter(b -> b.getStatus() == RiderBookingStatus.COMPLETED).count();
+        long cancelledRiderBookings = riderBookings.stream().filter(b -> b.getStatus() == RiderBookingStatus.CANCELLED).count();
+        long totalBookedRiderHours = riderBookings.stream()
+                .filter(b -> b.getStatus() != RiderBookingStatus.CANCELLED)
+                .mapToLong(RiderBooking::getDurationHours)
+                .sum();
+        double riderBookingRevenue = round2(riderBookings.stream()
+                .filter(b -> b.getStatus() != RiderBookingStatus.CANCELLED)
+                .mapToDouble(RiderBooking::getTotalPrice)
+                .sum());
+        long totalBulkDispatched = riderBookings.stream()
+                .filter(b -> b.getStatus() != RiderBookingStatus.CANCELLED)
+                .mapToLong(b -> b.getBulkOrdersDispatched() > 0 ? b.getBulkOrdersDispatched() : b.getEstimatedBulkOrders())
+                .sum();
+        double averageOrdersPerBookedHour = totalBookedRiderHours > 0
+                ? round2((double) totalBulkDispatched / totalBookedRiderHours)
+                : 0.0;
+
+        Map<String, Long> bookingDurationBreakdown = new LinkedHashMap<>();
+        bookingDurationBreakdown.put("1 hr (₹200)", riderBookings.stream().filter(b -> b.getDurationHours() == 1).count());
+        bookingDurationBreakdown.put("2 hrs (₹400)", riderBookings.stream().filter(b -> b.getDurationHours() == 2).count());
+        bookingDurationBreakdown.put("3+ hrs (₹600+)", riderBookings.stream().filter(b -> b.getDurationHours() >= 3).count());
 
         long openComplaints = complaints.stream().filter(c -> c.getStatus() == ComplaintStatus.OPEN).count();
         long inReviewComplaints = complaints.stream().filter(c -> c.getStatus() == ComplaintStatus.IN_REVIEW).count();
@@ -202,12 +238,21 @@ public class AdminService {
                 .totalDeliveries(deliveries.size())
                 .completedDeliveries(completedDeliveries)
                 .rejectedDeliveries(rejectedDeliveries)
+                .totalRiderBookings(riderBookings.size())
+                .requestedRiderBookings(requestedRiderBookings)
+                .activeRiderBookings(activeRiderBookings)
+                .completedRiderBookings(completedRiderBookings)
+                .cancelledRiderBookings(cancelledRiderBookings)
+                .totalBookedRiderHours(totalBookedRiderHours)
+                .riderBookingRevenue(riderBookingRevenue)
+                .averageOrdersPerBookedHour(averageOrdersPerBookedHour)
                 .openComplaints(openComplaints)
                 .inReviewComplaints(inReviewComplaints)
                 .resolvedComplaints(resolvedComplaints)
                 .ordersByStatus(ordersByStatus)
                 .paymentMethodBreakdown(paymentMethodBreakdown)
                 .paymentStatusBreakdown(paymentStatusBreakdown)
+                .bookingDurationBreakdown(bookingDurationBreakdown)
                 .dailyTrend(buildDailyTrend(orders, users))
                 .topStores(buildTopStores(stores, products, orders))
                 .lowStockAlerts(buildLowStockAlerts(products, storeById))
@@ -510,6 +555,22 @@ public class AdminService {
         return deliveryRequestRepository.findAll().stream()
                 .filter(d -> status == null || d.getStatus() == status)
                 .sorted(Comparator.comparing(DeliveryRequest::getAssignedAt, Comparator.nullsLast(Comparator.reverseOrder())))
+                .collect(Collectors.toList());
+    }
+
+    public List<RiderBooking> getAllRiderBookings(RiderBookingStatus status, String search) {
+        if (riderBookingRepository == null) {
+            return List.of();
+        }
+        String normalizedSearch = normalizeSearch(search);
+        return riderBookingRepository.findAllByOrderByCreatedAtDesc().stream()
+                .filter(b -> status == null || b.getStatus() == status)
+                .filter(b -> normalizedSearch == null
+                        || containsIgnoreCase(b.getBookingCode(), normalizedSearch)
+                        || containsIgnoreCase(b.getStoreName(), normalizedSearch)
+                        || containsIgnoreCase(b.getStoreCity(), normalizedSearch)
+                        || containsIgnoreCase(b.getManagerName(), normalizedSearch)
+                        || containsIgnoreCase(b.getDeliveryPartnerName(), normalizedSearch))
                 .collect(Collectors.toList());
     }
 

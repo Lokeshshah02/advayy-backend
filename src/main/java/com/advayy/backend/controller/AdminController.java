@@ -5,6 +5,7 @@ import com.advayy.backend.dto.request.AdminProductUpdateRequest;
 import com.advayy.backend.dto.request.AdminStoreStatusRequest;
 import com.advayy.backend.dto.request.AdminUserRoleRequest;
 import com.advayy.backend.dto.request.UpdateComplaintStatusRequest;
+import com.advayy.backend.dto.request.UpdateRiderBookingStatusRequest;
 import com.advayy.backend.dto.response.AdminDashboardResponse;
 import com.advayy.backend.dto.response.ApiResponse;
 import com.advayy.backend.model.ComplaintPriority;
@@ -15,12 +16,15 @@ import com.advayy.backend.model.Order;
 import com.advayy.backend.model.OrderStatus;
 import com.advayy.backend.model.PaymentMethod;
 import com.advayy.backend.model.Product;
+import com.advayy.backend.model.RiderBooking;
+import com.advayy.backend.model.RiderBookingStatus;
 import com.advayy.backend.model.Store;
 import com.advayy.backend.model.User;
 import com.advayy.backend.model.UserRole;
 import com.advayy.backend.service.AdminService;
 import com.advayy.backend.service.AuthService;
 import com.advayy.backend.service.HelpService;
+import com.advayy.backend.service.RiderBookingService;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -43,6 +47,9 @@ public class AdminController {
 
     @Autowired
     private HelpService helpService;
+
+    @Autowired(required = false)
+    private RiderBookingService riderBookingService;
 
     @GetMapping("/dashboard")
     public ResponseEntity<?> getDashboardMetrics() {
@@ -204,6 +211,36 @@ public class AdminController {
             HelpComplaint updated = helpService.updateComplaintStatus(id, request, admin);
             return ResponseEntity.ok(new ApiResponse(true, "Complaint updated successfully!", updated));
         } catch (IllegalArgumentException | SecurityException ex) {
+            return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
+        }
+    }
+
+    @GetMapping("/rider-bookings")
+    public ResponseEntity<?> getAllRiderBookings(
+            @RequestParam(required = false) RiderBookingStatus status,
+            @RequestParam(required = false) String q) {
+        return ResponseEntity.ok(new ApiResponse(
+                true,
+                "Hourly rider bookings loaded successfully!",
+                adminService.getAllRiderBookings(status, q)));
+    }
+
+    @PatchMapping("/rider-bookings/{id}/status")
+    public ResponseEntity<?> updateRiderBookingStatus(
+            @PathVariable String id,
+            @RequestBody UpdateRiderBookingStatusRequest request) {
+        try {
+            if (riderBookingService == null) {
+                throw new IllegalStateException("Rider booking service is unavailable.");
+            }
+            User admin = authService.getCurrentUser();
+            RiderBooking updated = riderBookingService.updateStatus(
+                    id,
+                    request.getStatus(),
+                    request.getCheckInCode(),
+                    admin);
+            return ResponseEntity.ok(new ApiResponse(true, "Hourly booking status updated!", updated));
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException ex) {
             return ResponseEntity.badRequest().body(new ApiResponse(false, ex.getMessage()));
         }
     }
